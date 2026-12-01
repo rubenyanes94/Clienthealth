@@ -98,6 +98,9 @@ class Case(Base):
     contact_reason: Mapped[ContactReason | None] = relationship()
     conversation: Mapped[Conversation | None] = relationship()
     events: Mapped[list["CaseEvent"]] = relationship(order_by="CaseEvent.id")
+    surveys: Mapped[list["PatientSurvey"]] = relationship(  # noqa: F821 (models/feedback.py)
+        order_by="PatientSurvey.id", viewonly=True
+    )
     notes: Mapped[list["CaseNote"]] = relationship(order_by="CaseNote.id")
     tasks: Mapped[list["CaseTask"]] = relationship(order_by="CaseTask.id", back_populates="case")
 

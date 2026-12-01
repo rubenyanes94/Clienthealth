@@ -1,10 +1,10 @@
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.db.base import utcnow
-from app.models import Conversation
-from app.models.enums import AgentRole
+from app.models import Conversation, PatientSurvey
+from app.models.enums import AgentRole, SurveyStatus
 from tests.conftest import area_id, login, make_agent, patient_says, reason_id
 
 
@@ -23,7 +23,13 @@ def handled_case(anon, db, agent):
     agent.post(f"/api/conversations/{cid}/accept")
     agent.post(f"/api/conversations/{cid}/messages", json={"body": "Buenos días"})
     agent.post(f"/api/conversations/{cid}/close", json={"contact_reason_id": reason_id(db)})
-    patient_says(anon, "5")  # CSAT
+    # El paciente responde la encuesta desde el enlace (CSAT 5).
+    db.execute(
+        update(PatientSurvey).values(
+            status=SurveyStatus.ANSWERED, csat=5, nps=10, ces=5, answered_at=utcnow()
+        )
+    )
+    db.commit()
     patient_says(anon, "Hola", wa_id="584140000077")  # otra conversación, queda en el bot
 
 
@@ -56,7 +62,7 @@ def test_breakdowns(anon, db, lab_agent, supervisor):
     handled_case(anon, db, lab_agent)
     hours = supervisor.get("/api/metrics/by-hour", params=params()).json()
     assert len(hours) == 24
-    assert sum(h["inbound_messages"] for h in hours) == 4
+    assert sum(h["inbound_messages"] for h in hours) == 3
     assert sum(h["episodes"] for h in hours) == 1
 
     areas = supervisor.get("/api/metrics/by-area", params=params()).json()

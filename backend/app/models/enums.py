@@ -43,15 +43,25 @@ class MessageStatus(StrEnum):
 
 
 class SurveyKind(StrEnum):
-    CSAT = "csat"  # 1–5, al cerrar un caso
-    NPS = "nps"  # 0–10, muestreo mensual a contactos con consentimiento
+    """Indicadores de la encuesta. La encuesta por enlace mide los tres a la vez."""
+
+    CSAT = "csat"  # satisfacción, 1–5
+    NPS = "nps"  # recomendación, 0–10
+    CES = "ces"  # facilidad, 1–5
 
 
 class SurveyStatus(StrEnum):
     SENT = "sent"
     ANSWERED = "answered"
-    EXPIRED = "expired"  # el paciente escribió otra cosa o pasó la ventana
-    FAILED = "failed"
+    EXPIRED = "expired"  # pasó el plazo para responder
+    FAILED = "failed"  # no salió por ningún canal
+
+
+class SurveyChannel(StrEnum):
+    """Qué atención se evalúa (no por dónde llegó el enlace)."""
+
+    CASE = "case"  # caso resuelto: enlace por WhatsApp y por correo (con QR)
+    WHATSAPP = "whatsapp"  # chat cerrado: enlace en el mismo chat
 
 
 class EventType(StrEnum):
@@ -100,6 +110,8 @@ class CaseEventType(StrEnum):
     TASK_CREATED = "task_created"
     TASK_COMPLETED = "task_completed"
     TASK_CANCELLED = "task_cancelled"
+    SURVEY_SENT = "survey_sent"  # al resolver: enlace por WhatsApp y correo
+    SURVEY_ANSWERED = "survey_answered"
 
 
 class AccountTokenPurpose(StrEnum):

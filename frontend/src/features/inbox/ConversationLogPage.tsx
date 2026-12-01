@@ -30,8 +30,11 @@ function useEventDetail() {
       case "agent_message":
         return d.status === "failed" ? "No se pudo entregar" : null;
       case "survey_sent":
-        return d.kind === "nps" ? "NPS" : "CSAT";
+        return d.kind === "link" ? "Enlace enviado" : d.kind === "nps" ? "NPS" : "CSAT";
       case "survey_answered":
+        if (d.kind === "link") {
+          return `NPS ${String(d.nps)} · CSAT ${String(d.csat)}/5 · CES ${String(d.ces)}/5`;
+        }
         return `${d.kind === "nps" ? "NPS" : "CSAT"} ${String(d.score)}/${d.kind === "nps" ? 10 : 5}`;
       default:
         return null;

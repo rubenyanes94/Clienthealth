@@ -6,6 +6,7 @@ import { formatElapsed } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
 import { RequirePermission } from "../auth/RequirePermission";
 import { CasePanels } from "./CasePanels";
+import { SatisfactionPanels } from "./SatisfactionPanels";
 import { CsatLine, HourBars, ReasonBars } from "./charts";
 import { Filters } from "./Filters";
 import { decimal, fraction, minutes, percent } from "./format";
@@ -59,6 +60,7 @@ function LiveStrip() {
 const VIEWS: { value: View; label: string }[] = [
   { value: "casos", label: "Casos" },
   { value: "whatsapp", label: "WhatsApp" },
+  { value: "satisfaccion", label: "Satisfacción" },
 ];
 
 export function ViewSwitch({ view, onChange }: { view: View; onChange: (view: View) => void }) {
@@ -83,11 +85,9 @@ export function PanelsPage() {
             </div>
           </PageHeader>
 
-          {view === "casos" ? (
-            <CasePanels query={period.query} />
-          ) : (
-            <WhatsAppPanels query={period.query} />
-          )}
+          {view === "casos" && <CasePanels query={period.query} />}
+          {view === "whatsapp" && <WhatsAppPanels query={period.query} />}
+          {view === "satisfaccion" && <SatisfactionPanels query={period.query} />}
         </div>
       </div>
     </SupervisorOnly>
@@ -167,7 +167,7 @@ function WhatsAppPanels({ query }: { query: ReturnType<typeof usePeriod>["query"
         <Card title="Mensajes entrantes por hora" subtitle="Hora de Caracas">
           <HourBars rows={m.byHour.data ?? []} />
         </Card>
-        <Card title="CSAT promedio por día" subtitle="Escala de 1 a 5">
+        <Card title="CSAT promedio por día" subtitle="Encuesta de los chats · escala de 1 a 5">
           <CsatLine rows={m.csatDaily.data ?? []} />
         </Card>
       </div>

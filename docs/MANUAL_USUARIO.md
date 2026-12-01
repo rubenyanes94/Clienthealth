@@ -233,7 +233,8 @@ Los botones a la derecha de la barra cambian según la etapa. Solo aparecen los 
 **Para cerrar** el caso no debe tener **tareas pendientes**: complételas o cancélelas antes (ver [4](#4-tareas-de-un-caso)).
 Un caso *Resuelto* sí puede tener tareas pendientes.
 
-> Cambiar la etapa **no** le envía ningún mensaje al paciente ni cierra su chat.
+> Cambiar la etapa **no** le envía mensajes al paciente ni cierra su chat. La única excepción es la
+> **encuesta de satisfacción**, que sale sola al marcar el caso como resuelto (ver [3.8](#38-la-encuesta-de-satisfacción)).
 
 ### 3.4 Tomar, asignar y transferir
 
@@ -266,6 +267,27 @@ Si el caso nació de un chat de WhatsApp, a la derecha aparece la tarjeta **Conv
 
 - **Ver conversación:** abre el chat completo en **solo lectura**, aunque sea de otra área. Forma parte de la historia del caso.
 - **Abrir chat:** solo aparece si el chat es de su área o está a su nombre. Lleva a Conversaciones, donde se puede responder.
+
+---
+
+### 3.8 La encuesta de satisfacción
+
+Al pulsar **Marcar como resuelto**, el paciente recibe una encuesta corta (1 minuto) para contar cómo
+fue su atención. Le llega de dos formas, para que sea fácil responder:
+
+- **Por WhatsApp**, al teléfono de su ficha, con el enlace a la encuesta.
+- **Por correo**, al correo de su ficha, con un botón y un **código QR** para abrirla desde el teléfono.
+
+Qué debe saber:
+
+- Sale **una sola vez por caso**: si lo reabre y lo vuelve a resolver, no se repite.
+- Un paciente recibe **como máximo una encuesta cada 7 días**, sumando casos y chats. Si ya recibió
+  una, este caso no envía otra.
+- El enlace es personal, sirve una sola vez y vence a los 7 días.
+- En **Detalles**, la fila **Encuesta** dice si se envió y por dónde, y cuando el paciente responde
+  muestra su recomendación (NPS) y su satisfacción (CSAT). En **Actividad** queda registrado el envío
+  y la respuesta.
+- Revise que el **teléfono y el correo** de la ficha estén bien escritos: ahí llega la encuesta.
 
 ---
 
@@ -408,14 +430,15 @@ En el detalle del caso, **Resumir** genera un resumen de la conversación para p
 
 1. Pulse **Cerrar**.
 2. Elija el **Motivo de contacto**. Es obligatorio. Puede usar **Sugerir** para que el copiloto lo proponga.
-3. Deje marcada **Enviar encuesta de satisfacción** si corresponde. El paciente la recibe por WhatsApp y califica la atención del 1 al 5.
+3. Deje marcada **Enviar encuesta de satisfacción** si corresponde. El paciente recibe en el mismo chat un enlace a la encuesta (1 minuto). En el chat usted verá «[Encuesta] Se envió al paciente su enlace personal…»: el enlace no se muestra porque es personal.
 4. Pulse **Cerrar caso**.
 
-La encuesta **no se envía** si el chat fue una urgencia, o si el paciente ya recibió una en los últimos 30 días.
-El diálogo lo avisa de antemano.
+La encuesta **no se envía** si el chat fue una urgencia, o si el paciente ya recibió una en los últimos 7 días
+(por un chat o por un caso). El diálogo lo avisa de antemano. Cuando el paciente responde, el chat muestra
+su NPS y su CSAT junto al estado.
 
 En el detalle del chat, **Acepta mensajes proactivos** registra el consentimiento del paciente para recibir
-mensajes que no son respuesta, como la encuesta mensual. Márquelo **solo si el paciente lo autorizó expresamente**.
+mensajes que no son respuesta a algo que él escribió. Márquelo **solo si el paciente lo autorizó expresamente**.
 
 ### 6.9 Crear un caso desde un chat
 
@@ -505,7 +528,7 @@ panel cerrado. La campana se actualiza sola, sin recargar.
 
 ### 8.1 Elegir qué ver
 
-1. Arriba, elija **Casos** o **WhatsApp**. Se miden distinto y por eso van separados.
+1. Arriba, elija **Casos**, **WhatsApp** o **Satisfacción**. Se miden distinto y por eso van separados.
 2. Elija el período: **Hoy**, **7 días**, **30 días**, **Este mes** o **Mes anterior**.
 3. Opcional: filtre por **área**.
 
@@ -547,7 +570,31 @@ chats en el bot, abiertos y agentes conectados.
 
 También hay gráficos de mensajes por hora y CSAT por día, y tablas por área y por agente.
 
-### 8.4 Cómo leer los tiempos
+### 8.4 Panel de Satisfacción
+
+Muestra lo que respondieron los pacientes en la encuesta, tanto de casos resueltos como de chats.
+Con **Todo**, **Casos** o **Chats** se elige qué atención mirar.
+
+| Indicador | Qué mide |
+|---|---|
+| **NPS (recomendación)** | Qué tan probable es que el paciente nos recomiende: % de promotores (9–10) menos % de detractores (0–6). Va de −100 a 100; desde 30 es bueno |
+| **CSAT (satisfacción)** | Satisfacción general, de 1 a 5, y cuántos quedaron satisfechos (4 o 5) |
+| **CES (facilidad)** | Qué tan fácil le resultó resolver lo que necesitaba, de 1 a 5 |
+| **Respondieron** | Cuántas de las encuestas enviadas se respondieron |
+
+Debajo:
+
+- **Recomendación (NPS):** la barra de detractores, pasivos y promotores.
+- **Satisfacción por día.**
+- **Atención por departamento:** cuántos pacientes marcaron cada departamento como de buena (verde) o
+  mala (rojo) atención, y el porcentaje positivo. Sirve para saber dónde mejorar.
+- **Cómo fue la atención:** el porcentaje que respondió «Siempre» o «Sí» en cada pregunta (trato, claridad,
+  tiempos de espera y pasos siguientes).
+- **Casos y chats:** los resultados de cada uno por separado.
+- **Comentarios de los pacientes:** lo que escribieron, con enlace al caso o al chat. Es información
+  sensible: compártala solo dentro del centro.
+
+### 8.5 Cómo leer los tiempos
 
 - Los tiempos del panel se miden en **minutos hábiles**: solo cuentan las horas de atención del área, sin feriados. Por eso un caso que entra por la noche empieza a contar al abrir.
 - La tarjeta **Sala ahora** de la pantalla Casos usa **minutos de reloj**, porque quien espera en la sala espera igual fuera de horario. Por eso sus cifras pueden diferir de las del panel.
@@ -563,16 +610,16 @@ por ejemplo en una reunión de gestión.
 
 ### 9.1 El informe en PDF
 
-1. Elija **Casos** o **WhatsApp** (no cambia el PDF, que incluye ambos).
+1. Elija **Casos**, **WhatsApp** o **Satisfacción** (no cambia el PDF, que incluye todo).
 2. Elija el período: **Hoy**, **7 días**, **30 días**, **Este mes** o **Mes anterior**. Para el informe mensual, use **Mes anterior**.
 3. Si quiere, elija un **área**.
 4. Pulse **Informe PDF**. Se descarga un archivo con el período en el nombre.
 
 El informe trae, en lenguaje sencillo:
 
-- **Resumen:** los ocho indicadores principales (NPS, CSAT, casos y chats atendidos a tiempo, tiempos y volumen), cada uno con su variación frente al período anterior de la misma duración.
+- **Resumen:** los ocho indicadores principales (NPS, CSAT, CES, encuestas respondidas, casos y chats atendidos a tiempo y sus tiempos), cada uno con su variación frente al período anterior de la misma duración.
 - **Lo más importante:** las conclusiones ordenadas por urgencia. **Verde** va bien, **ámbar** conviene vigilarlo, **rojo** requiere atención y **gris** es un dato informativo.
-- **Satisfacción del paciente:** el NPS con su barra de detractores, pasivos y promotores, y el CSAT por día.
+- **Satisfacción del paciente:** el NPS con su barra de detractores, pasivos y promotores, el CSAT y el CES, la satisfacción por día, los departamentos mejor y peor valorados y cómo fue la atención en cada pregunta.
 - **Casos entre áreas:** los casos atendidos a tiempo por área, con la meta marcada, una tabla por área y los motivos más frecuentes.
 - **Atención por WhatsApp:** los tiempos, el abandono y los mensajes por hora, para saber cuándo reforzar el personal.
 - **Cómo leer este informe:** un glosario breve.
@@ -588,6 +635,7 @@ abre directamente en Excel, en español.
 |---|---|
 | **Casos** | Por área, por persona y motivos de cierre |
 | **WhatsApp** | Por área, por agente, por hora y motivos de contacto |
+| **Satisfacción** | Por departamento, por área y los comentarios de los pacientes |
 
 ---
 
@@ -650,6 +698,8 @@ La columna **Última actividad** muestra cuándo estuvo conectada cada persona.
 | No veo un chat de otra área | En Conversaciones los chats se ven por área. Si el chat dio origen a un caso, puede leerlo desde el caso con **Ver conversación** |
 | No veo Paneles, Informes o Usuarios | Son solo para supervisores y administradores. Pida el cambio de rol a un administrador |
 | La campana tiene un círculo rojo pero no veo nada nuevo | Ábrala: puede haber una notificación sin leer más abajo. Use **Marcar todas como leídas** |
+| El paciente dice que no le llegó la encuesta | Revise en el caso la fila **Encuesta**: dice si salió y por dónde. Si recibió una en los últimos 7 días, no se envía otra. Verifique el teléfono y el correo de su ficha |
+| El paciente dice que el enlace de la encuesta «venció» | El enlace vale 7 días y una sola respuesta. No se puede reenviar: la próxima atención enviará una nueva |
 | La página no carga o dice «error 502» | Es un problema de conexión con el servidor. Espere un minuto y recargue; si persiste, avise a soporte |
 
 ---
@@ -665,11 +715,13 @@ La columna **Última actividad** muestra cuándo estuvo conectada cada persona.
 | **Caso** | Requerimiento de un paciente gestionado entre áreas |
 | **Cola** | Chats que esperan a que un agente los acepte |
 | **Copiloto** | La ayuda de redacción con inteligencia artificial (Sugerir, Mejorar, Resumir) |
-| **CSAT** | Encuesta de satisfacción tras un chat (1 a 5) |
+| **CES** | Facilidad: qué tan fácil le resultó al paciente resolver lo que necesitaba (1 a 5) |
+| **CSAT** | Satisfacción general del paciente con la atención (1 a 5) |
+| **Encuesta** | La que recibe el paciente al resolver su caso o al cerrar su chat. Mide NPS, CSAT y CES |
 | **Fuera de meta** | Caso por atender que lleva más tiempo esperando que la meta |
 | **Meta** | Tiempo máximo esperado hasta empezar a atender (15 minutos para casos) |
 | **Minutos hábiles** | Minutos dentro del horario de atención, sin feriados |
-| **NPS** | Encuesta periódica de recomendación (−100 a 100) |
+| **NPS** | Recomendación: % de promotores menos % de detractores (−100 a 100) |
 | **SLA** | Cumplimiento de la meta de primera respuesta de un chat |
 | **Tarea** | Contacto pendiente con el paciente: Llamar, WhatsApp o Correo |
 | **Transferir** | Pasar un caso o chat a otra área |

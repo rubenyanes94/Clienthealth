@@ -13,6 +13,9 @@ Tone = Literal["good", "warn", "bad", "neutral"]
 # Criterios de interpretación (referencias habituales; el centro puede ajustarlos).
 NPS_BANDS = [(70, "excelente", "good"), (30, "bueno", "good"), (0, "por mejorar", "warn")]
 CSAT_BANDS = [(4.5, "excelente", "good"), (4.0, "bueno", "good"), (3.5, "aceptable", "warn")]
+CES_BANDS = [(4.5, "muy fácil", "good"), (4.0, "fácil", "good"), (3.5, "aceptable", "warn")]
+RESPONSE_OK = 0.30  # tasa de respuesta de la encuesta: desde aquí, la muestra es representativa
+MIN_DEPARTMENT_MENTIONS = 3  # menos menciones no bastan para señalar un departamento
 GOAL_TARGET = 0.90  # meta de referencia para SLA y meta cumplida
 GOAL_NEAR = 0.75
 ABANDON_OK = 0.05
@@ -124,19 +127,95 @@ def nps(current: dict[str, Any], previous: dict[str, Any] | None) -> list[Findin
     return findings
 
 
-def csat(current: dict[str, Any], previous: dict[str, Any] | None) -> list[Finding]:
+def _scale(
+    topic: str,
+    current: dict[str, Any],
+    previous: dict[str, Any] | None,
+    bands: list[tuple[float, str, Tone]],
+    lowest: str,
+    sentence: str,
+    top_label: str,
+) -> list[Finding]:
     avg = current["avg"]
     if avg is None:
-        return [Finding("CSAT", "No hubo encuestas de satisfacción respondidas.", "neutral")]
-    label, tone = band(avg, CSAT_BANDS, "bajo")
+        return [Finding(topic, f"No hubo respuestas de {topic} en el período.", "neutral")]
+    label, tone = band(avg, bands, lowest)
     text = (
-        f"La satisfacción tras la atención por WhatsApp fue {number(avg, 2)} de 5 ({label}); "
-        f"{percent(current['satisfied']['value'])} calificó con 4 o 5."
+        f"{sentence} {number(avg, 2)} de 5 ({label}); {percent(current['top']['value'])} "
+        f"{top_label}."
     )
     if previous and previous["avg"] is not None:
         diff, _ = change(avg, previous["avg"], kind="score")
         text += f" Son {diff}."
-    return [Finding("CSAT", text, tone)]
+    return [Finding(topic, text, tone)]
+
+
+def csat(current: dict[str, Any], previous: dict[str, Any] | None) -> list[Finding]:
+    """`current`: resumen de escala de la encuesta (avg y top: porcentaje con 4 o 5)."""
+    return _scale(
+        "CSAT",
+        current,
+        previous,
+        CSAT_BANDS,
+        "bajo",
+        "La satisfacción general de los pacientes fue",
+        "quedó satisfecho o muy satisfecho",
+    )
+
+
+def ces(current: dict[str, Any], previous: dict[str, Any] | None) -> list[Finding]:
+    return _scale(
+        "CES",
+        current,
+        previous,
+        CES_BANDS,
+        "difícil",
+        "Resolver lo que necesitaban les resultó, en promedio,",
+        "dijo que fue fácil o muy fácil",
+    )
+
+
+def response(sent: int, rate: float | None) -> list[Finding]:
+    if not sent or rate is None:
+        return [Finding("Encuesta", "No se enviaron encuestas en el período.", "neutral")]
+    tone: Tone = "good" if rate >= RESPONSE_OK else "warn"
+    text = f"Se enviaron {number(sent)} encuestas y respondió el {percent(rate)} de los pacientes."
+    if rate < RESPONSE_OK:
+        text += " Con menos del 30 % de respuesta conviene recordar la encuesta al despedir."
+    return [Finding("Encuesta", text, tone)]
+
+
+def departments(rows: list[dict[str, Any]]) -> list[Finding]:
+    """El departamento mejor valorado y el que más quejas acumuló, según los pacientes."""
+    enough = [d for d in rows if d["good"] + d["bad"] >= MIN_DEPARTMENT_MENTIONS]
+    if not enough:
+        return []
+    findings = []
+    best = max(enough, key=lambda d: (d["positive"]["value"] or 0, d["good"]))
+    if best["good"]:
+        findings.append(
+            Finding(
+                "Departamentos",
+                f"{best['name']} es el departamento mejor valorado: "
+                f"{percent(best['positive']['value'])} de las menciones fueron de buena atención.",
+                "good",
+            )
+        )
+    # El peor es el de mayor proporción de malas menciones, no el que más tiene (que suele ser
+    # solo el más visitado).
+    worst = min(enough, key=lambda d: (d["positive"]["value"] or 0, -d["bad"]))
+    if worst["bad"] and worst is not best:
+        share = 1 - (worst["positive"]["value"] or 0)
+        findings.append(
+            Finding(
+                "Departamentos",
+                f"{worst['name']} es el departamento peor valorado: {percent(share)} de sus "
+                f"menciones ({worst['bad']} de {worst['good'] + worst['bad']}) fueron de mala "
+                "atención. Conviene revisar qué pasa ahí.",
+                "bad" if share >= 0.5 else "warn",
+            )
+        )
+    return findings
 
 
 def _goal_tone(value: float) -> Tone:

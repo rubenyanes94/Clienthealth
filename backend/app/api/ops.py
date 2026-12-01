@@ -117,7 +117,7 @@ def daily_rollup(
     authorization: str | None = Header(default=None), db: Session = Depends(get_db)
 ) -> dict[str, int]:
     _require_cron(authorization)
-    return {"abandoned_marked": mark_abandoned(db), "nps_sent": surveys.run_monthly_nps(db)}
+    return {"abandoned_marked": mark_abandoned(db), "surveys_expired": surveys.expire_old(db)}
 
 
 @router.post("/dev/simulate-inbound", status_code=202)

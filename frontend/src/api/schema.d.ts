@@ -857,6 +857,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/metrics/satisfaction": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Overview */
+    get: operations["overview_api_metrics_satisfaction_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/metrics/satisfaction/comments": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Comments */
+    get: operations["comments_api_metrics_satisfaction_comments_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/metrics/overview": {
     parameters: {
       query?: never;
@@ -1021,6 +1055,40 @@ export interface paths {
     get: operations["case_reasons_api_metrics_cases_reasons_get"];
     put?: never;
     post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/public/surveys/open": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Open Survey */
+    post: operations["open_survey_api_public_surveys_open_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/public/surveys/answer": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Answer Survey */
+    post: operations["answer_survey_api_public_surveys_answer_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -1518,6 +1586,24 @@ export interface components {
       /** Name */
       name: string;
     };
+    /** AreaSummary */
+    AreaSummary: {
+      /** Sent */
+      sent: number;
+      /** Answered */
+      answered: number;
+      response_rate: components["schemas"]["Ratio"];
+      nps: components["schemas"]["NpsSummary"];
+      csat: components["schemas"]["ScaleSummary"];
+      ces: components["schemas"]["ScaleSummary"];
+      /** Area Id */
+      area_id: number | null;
+      /**
+       * Area Name
+       * @default Sin área
+       */
+      area_name: string;
+    };
     /** CaseAgentRow */
     CaseAgentRow: {
       /** Agent Id */
@@ -1636,6 +1722,11 @@ export interface components {
       /** Next Stages */
       next_stages: components["schemas"]["CaseStage"][];
       /**
+       * Surveys
+       * @default []
+       */
+      surveys: components["schemas"]["SurveyOut"][];
+      /**
        * Can View Conversation
        * @default false
        */
@@ -1673,7 +1764,9 @@ export interface components {
       | "assigned"
       | "task_created"
       | "task_completed"
-      | "task_cancelled";
+      | "task_cancelled"
+      | "survey_sent"
+      | "survey_answered";
     /** CaseIn */
     CaseIn: {
       /** Patient Id */
@@ -1925,6 +2018,18 @@ export interface components {
       /** Agents */
       agents: components["schemas"]["AgentDirectoryEntry"][];
     };
+    /** ChannelSummary */
+    ChannelSummary: {
+      /** Sent */
+      sent: number;
+      /** Answered */
+      answered: number;
+      response_rate: components["schemas"]["Ratio"];
+      nps: components["schemas"]["NpsSummary"];
+      csat: components["schemas"]["ScaleSummary"];
+      ces: components["schemas"]["ScaleSummary"];
+      channel: components["schemas"]["SurveyChannel"];
+    };
     /** CloseIn */
     CloseIn: {
       /** Contact Reason Id */
@@ -1993,8 +2098,8 @@ export interface components {
       events: components["schemas"]["EventOut"][];
       /** Surveys */
       surveys: components["schemas"]["SurveyOut"][];
-      /** Csat Skip Reason */
-      csat_skip_reason?: string | null;
+      /** Survey Skip Reason */
+      survey_skip_reason?: string | null;
       patient?: components["schemas"]["PatientRef"] | null;
       /**
        * Cases
@@ -2081,6 +2186,25 @@ export interface components {
       /** Avg */
       avg: number | null;
       satisfied: components["schemas"]["Ratio"];
+    };
+    /** DepartmentOut */
+    DepartmentOut: {
+      /** Slug */
+      slug: string;
+      /** Name */
+      name: string;
+    };
+    /** DepartmentSummary */
+    DepartmentSummary: {
+      /** Slug */
+      slug: string;
+      /** Name */
+      name: string;
+      /** Good */
+      good: number;
+      /** Bad */
+      bad: number;
+      positive: components["schemas"]["Ratio"];
     };
     /** DirectoryDoctorOut */
     DirectoryDoctorOut: {
@@ -2511,6 +2635,22 @@ export interface components {
       /** Text */
       text: string;
     };
+    /** Option */
+    Option: {
+      /** Value */
+      value: string;
+      /** Label */
+      label: string;
+    };
+    /** OptionCount */
+    OptionCount: {
+      /** Value */
+      value: string;
+      /** Label */
+      label: string;
+      /** Count */
+      count: number;
+    };
     /** OverviewOut */
     OverviewOut: {
       /** Conversations */
@@ -2718,6 +2858,49 @@ export interface components {
      * @enum {string}
      */
     Priority: "normal" | "high";
+    /** PublicSurveyOut */
+    PublicSurveyOut: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "open" | "answered" | "expired";
+      /** Center Name */
+      center_name: string;
+      channel: components["schemas"]["SurveyChannel"];
+      /**
+       * Sent At
+       * Format: date-time
+       */
+      sent_at: string;
+      form: components["schemas"]["SurveyForm"] | null;
+    };
+    /** QuestionOut */
+    QuestionOut: {
+      /** Id */
+      id: string;
+      /** Text */
+      text: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "frequency" | "yes_no";
+      /** Options */
+      options: components["schemas"]["Option"][];
+    };
+    /** QuestionSummary */
+    QuestionSummary: {
+      /** Id */
+      id: string;
+      /** Text */
+      text: string;
+      /** Kind */
+      kind: string;
+      /** Counts */
+      counts: components["schemas"]["OptionCount"][];
+      top: components["schemas"]["Ratio"];
+    };
     /** Ratio */
     Ratio: {
       /** Value */
@@ -2802,6 +2985,64 @@ export interface components {
       /** Email */
       email: string;
     };
+    /** SatisfactionDay */
+    SatisfactionDay: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Responses */
+      responses: number;
+      /** Nps */
+      nps: number | null;
+      /** Csat */
+      csat: number | null;
+      /** Ces */
+      ces: number | null;
+    };
+    /** SatisfactionOut */
+    SatisfactionOut: {
+      /** Sent */
+      sent: number;
+      /** Answered */
+      answered: number;
+      response_rate: components["schemas"]["Ratio"];
+      nps: components["schemas"]["NpsSummary"];
+      csat: components["schemas"]["ScaleSummary"];
+      ces: components["schemas"]["ScaleSummary"];
+      /** Questions */
+      questions: components["schemas"]["QuestionSummary"][];
+      /** Departments */
+      departments: components["schemas"]["DepartmentSummary"][];
+      /** By Channel */
+      by_channel: components["schemas"]["ChannelSummary"][];
+      /** By Area */
+      by_area: components["schemas"]["AreaSummary"][];
+      /** Daily */
+      daily: components["schemas"]["SatisfactionDay"][];
+    };
+    /**
+     * ScaleSummary
+     * @description CSAT o CES, de 1 a 5. `top`: porcentaje que eligió 4 o 5.
+     */
+    ScaleSummary: {
+      /** Responses */
+      responses: number;
+      /** Avg */
+      avg: number | null;
+      top: components["schemas"]["Ratio"];
+    };
+    /** ScaleText */
+    ScaleText: {
+      /** Text */
+      text: string;
+      /**
+       * Labels
+       * @default []
+       */
+      labels: string[];
+    };
     /** ScheduleIn */
     ScheduleIn: {
       /** Slots */
@@ -2851,32 +3092,139 @@ export interface components {
        */
       closes_at: string;
     };
+    /** SurveyAnswerIn */
+    SurveyAnswerIn: {
+      /** Token */
+      token: string;
+      /** Nps */
+      nps: number;
+      /** Csat */
+      csat: number;
+      /** Ces */
+      ces: number;
+      /** Answers */
+      answers: {
+        [key: string]: string;
+      };
+      /**
+       * Departments Good
+       * @default []
+       */
+      departments_good: string[];
+      /**
+       * Departments Bad
+       * @default []
+       */
+      departments_bad: string[];
+      /** Comment */
+      comment?: string | null;
+    };
+    /** SurveyAnswerOut */
+    SurveyAnswerOut: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "open" | "answered" | "expired";
+    };
     /**
-     * SurveyKind
+     * SurveyChannel
+     * @description Qué atención se evalúa (no por dónde llegó el enlace).
      * @enum {string}
      */
-    SurveyKind: "csat" | "nps";
-    /** SurveyOut */
+    SurveyChannel: "case" | "whatsapp";
+    /**
+     * SurveyComment
+     * @description Comentario de un paciente: solo para supervisores, nunca se loguea ni va a Gemini.
+     */
+    SurveyComment: {
+      /** Id */
+      id: number;
+      /**
+       * Answered At
+       * Format: date-time
+       */
+      answered_at: string;
+      channel: components["schemas"]["SurveyChannel"];
+      /** Area Name */
+      area_name: string | null;
+      /** Nps */
+      nps: number | null;
+      /** Csat */
+      csat: number | null;
+      /** Ces */
+      ces: number | null;
+      /** Comment */
+      comment: string;
+      /** Case Id */
+      case_id: number | null;
+      /** Conversation Id */
+      conversation_id: number | null;
+    };
+    /** SurveyForm */
+    SurveyForm: {
+      /** Version */
+      version: string;
+      nps: components["schemas"]["ScaleText"];
+      csat: components["schemas"]["ScaleText"];
+      ces: components["schemas"]["ScaleText"];
+      /** Questions */
+      questions: components["schemas"]["QuestionOut"][];
+      /** Departments */
+      departments: components["schemas"]["DepartmentOut"][];
+      /** Good Text */
+      good_text: string;
+      /** Bad Text */
+      bad_text: string;
+      /** Comment Text */
+      comment_text: string;
+      /** Comment Max */
+      comment_max: number;
+    };
+    /**
+     * SurveyOut
+     * @description Encuesta por enlace, sin el comentario del paciente (ese solo lo ven los supervisores).
+     */
     SurveyOut: {
       /** Id */
       id: number;
-      kind: components["schemas"]["SurveyKind"];
+      channel: components["schemas"]["SurveyChannel"];
       status: components["schemas"]["SurveyStatus"];
-      /** Score */
-      score: number | null;
       /**
        * Sent At
        * Format: date-time
        */
       sent_at: string;
+      /**
+       * Expires At
+       * Format: date-time
+       */
+      expires_at: string;
+      /** Opened At */
+      opened_at: string | null;
       /** Answered At */
       answered_at: string | null;
+      /** Whatsapp Status */
+      whatsapp_status: string | null;
+      /** Email Status */
+      email_status: string | null;
+      /** Nps */
+      nps: number | null;
+      /** Csat */
+      csat: number | null;
+      /** Ces */
+      ces: number | null;
     };
     /**
      * SurveyStatus
      * @enum {string}
      */
     SurveyStatus: "sent" | "answered" | "expired" | "failed";
+    /** SurveyTokenIn */
+    SurveyTokenIn: {
+      /** Token */
+      token: string;
+    };
     /** TransferIn */
     TransferIn: {
       /** Area Id */
@@ -4477,6 +4825,74 @@ export interface operations {
       };
     };
   };
+  overview_api_metrics_satisfaction_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+        area_id?: number | null;
+        channel?: components["schemas"]["SurveyChannel"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SatisfactionOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  comments_api_metrics_satisfaction_comments_get: {
+    parameters: {
+      query: {
+        from: string;
+        to: string;
+        area_id?: number | null;
+        channel?: components["schemas"]["SurveyChannel"] | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SurveyComment"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   overview_api_metrics_overview_get: {
     parameters: {
       query: {
@@ -4794,6 +5210,72 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ReasonRow"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  open_survey_api_public_surveys_open_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SurveyTokenIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PublicSurveyOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  answer_survey_api_public_surveys_answer_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SurveyAnswerIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SurveyAnswerOut"];
         };
       };
       /** @description Validation Error */

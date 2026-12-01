@@ -14,7 +14,7 @@ from app.models.enums import (
     MessageStatus,
     Priority,
     SenderType,
-    SurveyKind,
+    SurveyChannel,
     SurveyStatus,
 )
 
@@ -201,12 +201,20 @@ class ContactConsentIn(BaseModel):
 
 
 class SurveyOut(ORM):
+    """Encuesta por enlace, sin el comentario del paciente (ese solo lo ven los supervisores)."""
+
     id: int
-    kind: SurveyKind
+    channel: SurveyChannel
     status: SurveyStatus
-    score: int | None
     sent_at: datetime
+    expires_at: datetime
+    opened_at: datetime | None
     answered_at: datetime | None
+    whatsapp_status: str | None
+    email_status: str | None
+    nps: int | None
+    csat: int | None
+    ces: int | None
 
 
 class MessageOut(ORM):
@@ -272,7 +280,7 @@ class ConversationDetail(ConversationSummary):
     messages: list[MessageOut]
     events: list[EventOut]
     surveys: list[SurveyOut]
-    csat_skip_reason: str | None = None
+    survey_skip_reason: str | None = None  # "urgent" | "cooldown"
     # Paciente vinculado a este número de WhatsApp y casos creados desde la conversación.
     patient: PatientRef | None = None
     cases: list[CaseBrief] = []

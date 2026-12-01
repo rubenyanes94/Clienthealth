@@ -32,12 +32,15 @@ def send_text(to: str, body: str) -> SendResult:
     return _post({"to": to, "type": "text", "text": {"body": body, "preview_url": False}})
 
 
-def send_template(to: str, name: str) -> SendResult:
-    """Plantilla aprobada en Meta, sin parámetros (no lleva datos del paciente)."""
+def send_template(to: str, name: str, body_params: list[str] | None = None) -> SendResult:
+    """Plantilla aprobada en Meta. Los parámetros nunca llevan datos del paciente (solo enlaces)."""
     language = get_settings().whatsapp_template_language
-    return _post(
-        {"to": to, "type": "template", "template": {"name": name, "language": {"code": language}}}
-    )
+    template: dict = {"name": name, "language": {"code": language}}
+    if body_params:
+        template["components"] = [
+            {"type": "body", "parameters": [{"type": "text", "text": p} for p in body_params]}
+        ]
+    return _post({"to": to, "type": "template", "template": template})
 
 
 def _post(message: dict) -> SendResult:

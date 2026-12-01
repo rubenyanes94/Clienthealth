@@ -97,6 +97,7 @@ def test_case_lifecycle_with_events(lab_agent, db):
         "waiting",
         "in_progress",
         "resolved",
+        None,  # encuesta enviada al resolver
         "closed",
         "in_progress",
     ]
@@ -260,7 +261,7 @@ def test_waiting_time_is_discounted_from_resolution(lab_agent, db):
     rows = list(
         db.scalars(select(CaseEvent).where(CaseEvent.case_id == cid).order_by(CaseEvent.id))
     )
-    offsets = [0, 10, 20, 50, 60]  # 30 min en espera, de 60 en total
+    offsets = [0, 10, 20, 50, 60, 60]  # 30 min en espera, de 60 en total (+ la encuesta)
     for event, minutes in zip(rows, offsets, strict=True):
         event.created_at = start + timedelta(minutes=minutes)
     row = db.get(Case, cid)

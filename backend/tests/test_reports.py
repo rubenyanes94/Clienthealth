@@ -6,8 +6,8 @@ import pytest
 from sqlalchemy import select
 
 from app.db.base import utcnow
-from app.models import Contact, Conversation, Survey
-from app.models.enums import AgentRole, SurveyKind, SurveyStatus
+from app.models import Conversation, PatientSurvey
+from app.models.enums import AgentRole, SurveyChannel, SurveyStatus
 from app.services import report_analysis as an
 from app.services.report_pdf import period_label, previous_period
 from tests.conftest import login, make_agent, patient_says
@@ -113,6 +113,40 @@ def test_period_labels():
     )
 
 
+def scale_summary(avg, top, n=40):
+    return {"responses": n, "avg": avg, "top": {"value": top, "numerator": 0, "denominator": n}}
+
+
+def test_csat_and_ces_interpretation():
+    [csat] = an.csat(scale_summary(4.2, 0.8), scale_summary(4.0, 0.7))
+    assert csat.tone == "good" and "4,20 de 5 (bueno)" in csat.text and "80 %" in csat.text
+    [ces] = an.ces(scale_summary(3.2, 0.4), None)
+    assert ces.tone == "bad" and "difícil" in ces.text
+    assert an.ces(scale_summary(None, None, 0), None)[0].tone == "neutral"
+
+
+def test_response_rate_interpretation():
+    assert an.response(100, 0.45)[0].tone == "good"
+    low = an.response(100, 0.12)[0]
+    assert low.tone == "warn" and "recordar la encuesta" in low.text
+    assert an.response(0, None)[0].tone == "neutral"
+
+
+def dept(name, good, bad):
+    total = good + bad
+    positive = {"value": good / total if total else None, "numerator": good, "denominator": total}
+    return {"slug": name.lower(), "name": name, "good": good, "bad": bad, "positive": positive}
+
+
+def test_departments_best_and_worst_by_share_not_by_volume():
+    rows = [dept("Laboratorio", 30, 10), dept("Admisión", 4, 6), dept("Emergencia", 8, 0)]
+    rows.append(dept("Caja", 0, 2))  # muy pocas menciones: no se señala
+    best, worst = an.departments(rows)
+    assert best.tone == "good" and best.text.startswith("Emergencia")
+    assert worst.tone == "bad" and worst.text.startswith("Admisión") and "60 %" in worst.text
+    assert an.departments([dept("Caja", 1, 1)]) == []
+
+
 # --- Descarga -----------------------------------------------------------------------------------
 
 
@@ -125,17 +159,24 @@ def test_downloads_a_pdf(db, supervisor, anon):
     patient_says(anon, "Hola")
     patient_says(anon, "2")
     conversation = db.scalar(select(Conversation))
-    contact = db.scalar(select(Contact))
-    for score in (10, 9, 9, 7, 3):
+    for i, (nps, csat) in enumerate([(10, 5), (9, 4), (9, 5), (7, 3), (3, 1)]):
         db.add(
-            Survey(
-                conversation_id=conversation.id,
-                contact_id=contact.id,
-                kind=SurveyKind.NPS,
+            PatientSurvey(
+                token_hash=f"{i:064d}",
+                channel=SurveyChannel.WHATSAPP,
                 status=SurveyStatus.ANSWERED,
-                score=score,
+                form_version="test",
+                conversation_id=conversation.id,
+                contact_id=conversation.contact_id,
                 sent_at=utcnow() - timedelta(hours=2),
+                expires_at=utcnow() + timedelta(days=5),
                 answered_at=utcnow() - timedelta(hours=1),
+                nps=nps,
+                csat=csat,
+                ces=csat,
+                answers={"trato": "siempre"},
+                departments_good=["laboratorio"] if nps >= 7 else [],
+                departments_bad=["admision"] if nps < 7 else [],
             )
         )
     db.commit()

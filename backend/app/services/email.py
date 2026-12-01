@@ -20,7 +20,10 @@ class EmailResult:
     error: str | None = None
 
 
-def send(to: str, subject: str, text: str, html: str) -> EmailResult:
+def send(
+    to: str, subject: str, text: str, html: str, images: dict[str, bytes] | None = None
+) -> EmailResult:
+    """`images`: PNG incrustados en el HTML, por Content-ID (`<img src="cid:qr">` → {"qr": ...})."""
     settings = get_settings()
     if not settings.smtp_host:
         return EmailResult(sent=False, dry_run=True)
@@ -30,6 +33,10 @@ def send(to: str, subject: str, text: str, html: str) -> EmailResult:
     message["Subject"] = subject
     message.set_content(text)
     message.add_alternative(html, subtype="html")
+    if images:
+        html_part = message.get_payload()[-1]
+        for cid, png in images.items():
+            html_part.add_related(png, maintype="image", subtype="png", cid=f"<{cid}>")
     try:
         with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=10) as smtp:
             if settings.smtp_starttls:

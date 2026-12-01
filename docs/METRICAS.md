@@ -88,7 +88,9 @@ y lleva `ABANDON_AFTER_HOURS` horas de reloj desde que empezó (cálculo al vuel
 conversaciones`. Con filtro de área no aplica (el bot no tiene área) y vale `null`.
 
 ### CSAT
-Encuestas CSAT (1–5) **respondidas** en el período (fecha de respuesta).
+En el panel de WhatsApp: la pregunta de satisfacción (1–5) de las encuestas de los **chats**,
+**respondidas** en el período (fecha de respuesta). Para todas las encuestas (casos y chats) ver
+«Encuesta de satisfacción», más abajo.
 - **Promedio**: media de las puntuaciones.
 - **% satisfechos**: `respuestas con 4 o 5 / respuestas`.
 - **Tasa de respuesta**: `respondidas en el período / (respondidas + enviadas sin respuesta en el
@@ -96,8 +98,30 @@ Encuestas CSAT (1–5) **respondidas** en el período (fecha de respuesta).
 - Por agente: la del agente que cerró el caso. Por área: el área de la conversación.
 
 ### NPS
-Encuestas NPS (0–10) respondidas en el período. Promotores 9–10, pasivos 7–8, detractores 0–6.
-`NPS = 100 × (promotores − detractores) / respuestas`, de −100 a 100.
+Pregunta de recomendación (0–10) de las encuestas respondidas en el período. Promotores 9–10, pasivos
+7–8, detractores 0–6. `NPS = 100 × (promotores − detractores) / respuestas`, de −100 a 100.
+
+## Encuesta de satisfacción
+
+Una sola encuesta por enlace (`patient_surveys`, preguntas en `backend/app/services/survey_form.py`,
+texto completo en [ENCUESTA.md](ENCUESTA.md)). Sale al **resolver un caso** (WhatsApp y correo con
+QR) y al **cerrar un chat** (en el chat), como máximo una por paciente cada `SURVEY_COOLDOWN_DAYS`
+(7). Se calcula en `backend/app/services/satisfaction.py` (`GET /metrics/satisfaction`), con
+pruebas en `backend/tests/test_surveys.py`.
+
+- **Qué encuestas cuentan**: las respondidas en el período (fecha de respuesta) y las enviadas en el
+  período que no se respondieron. Las que no salieron por ningún canal (`failed`) no cuentan.
+- **Tasa de respuesta**: `respondidas / encuestas que cuentan`.
+- **NPS**: la fórmula de arriba sobre la pregunta 0–10.
+- **CSAT** (satisfacción, 1–5) y **CES** (facilidad, 1–5): promedio y `% con 4 o 5 / respuestas`
+  («satisfechos» y «le resultó fácil»).
+- **Preguntas de la atención** (trato, claridad, tiempos de espera, pasos siguientes): reparto de las
+  respuestas y `% «Siempre» (o «Sí») / respuestas` de esa pregunta.
+- **Departamentos**: cada paciente puede marcar varios como de buena y de mala atención (no el mismo
+  en ambas). Por departamento: menciones buenas, malas y `% positivo = buenas / (buenas + malas)`.
+- **Desgloses**: por canal (caso o chat), por área (el área del caso o del chat evaluado) y por día.
+- **Comentarios**: texto del paciente. Solo lo ven supervisores y administradores; nunca va a los
+  registros, a los eventos ni a Gemini.
 
 ## Desgloses
 
@@ -176,11 +200,16 @@ criterios de referencia, que el centro puede ajustar:
 |---|---|---|---|
 | NPS | 30 o más («bueno»); 70 o más «excelente» | 0 a 29 («por mejorar») | menos de 0 («crítico») |
 | CSAT | 4,0 o más («bueno»); 4,5 o más «excelente» | 3,5 a 3,99 («aceptable») | menos de 3,5 («bajo») |
+| CES | 4,0 o más («fácil»); 4,5 o más «muy fácil» | 3,5 a 3,99 («aceptable») | menos de 3,5 («difícil») |
+| Tasa de respuesta de la encuesta | 30 % o más | menos de 30 % | — |
 | Meta cumplida (casos) y SLA (WhatsApp) | 90 % o más | 75 % a 89 % | menos de 75 % |
 | Abandono | 5 % o menos | hasta 10 % | más de 10 % |
 
 - Con menos de **30 respuestas**, el NPS se acompaña de un aviso de muestra pequeña.
 - El **área más débil** solo se señala si recibió al menos 5 casos y está por debajo del 90 %.
+- **Departamentos** (con al menos 3 menciones): el mejor valorado es el de mayor % positivo; el peor,
+  el de **menor % positivo** (no el que más malas menciones tiene, que suele ser solo el más
+  visitado). Se marca en rojo si la mitad o más de sus menciones son malas.
 - Las variaciones de **cantidades** se dan en porcentaje solo si el período anterior tuvo 10 o más;
   si no, solo la diferencia (con una base chica, el porcentaje engaña).
 - Una variación se considera «igual» si es menor que medio punto, medio minuto o 0,05 en el CSAT.

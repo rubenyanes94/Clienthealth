@@ -11,6 +11,7 @@ Cómo se reconoce lo que es de demostración, para poder borrarlo sin tocar dato
 contactos con wa_id que empieza por 5899 y pacientes con correo @demo.example.com.
 """
 
+import hashlib
 import random
 import sys
 import unicodedata
@@ -38,6 +39,7 @@ from app.models import (
     Notification,
     Patient,
     PatientEvent,
+    PatientSurvey,
     Survey,
 )
 from app.models.enums import (
@@ -54,9 +56,10 @@ from app.models.enums import (
     PatientEventType,
     Priority,
     SenderType,
-    SurveyKind,
+    SurveyChannel,
     SurveyStatus,
 )
+from app.services import survey_form
 
 PREFIX = "5899"
 NAMES = [
@@ -92,6 +95,7 @@ def purge(db) -> None:
     patient_ids = select(Patient.id).where(Patient.email.endswith(DEMO_EMAIL_DOMAIN))
     case_ids = select(Case.id).where(Case.patient_id.in_(patient_ids))
     db.execute(delete(Notification).where(Notification.case_id.in_(case_ids)))
+    db.execute(delete(PatientSurvey).where(PatientSurvey.case_id.in_(case_ids)))
     db.execute(delete(CaseTask).where(CaseTask.case_id.in_(case_ids)))
     db.execute(delete(CaseEvent).where(CaseEvent.case_id.in_(case_ids)))
     db.execute(delete(CaseNote).where(CaseNote.case_id.in_(case_ids)))
@@ -100,7 +104,8 @@ def purge(db) -> None:
     db.execute(delete(Patient).where(Patient.id.in_(patient_ids)))
     contact_ids = select(Contact.id).where(Contact.wa_id.startswith(PREFIX))
     conv_ids = select(Conversation.id).where(Conversation.contact_id.in_(contact_ids))
-    db.execute(delete(Survey).where(Survey.conversation_id.in_(conv_ids)))
+    db.execute(delete(Survey).where(Survey.conversation_id.in_(conv_ids)))  # legado
+    db.execute(delete(PatientSurvey).where(PatientSurvey.conversation_id.in_(conv_ids)))
     db.execute(delete(ConversationEvent).where(ConversationEvent.conversation_id.in_(conv_ids)))
     db.execute(delete(Message).where(Message.conversation_id.in_(conv_ids)))
     db.execute(delete(Conversation).where(Conversation.id.in_(conv_ids)))
@@ -156,8 +161,8 @@ def main() -> None:
                 build_conversation(db, rng, n, start, now, areas, reasons, agents)
         db.commit()
         print(f"{n} conversaciones de demostración creadas")
-        generate_nps(db, now)
         generate_cases(db, areas, reasons, agents, now)
+        generate_surveys(db, now)
 
 
 def build_conversation(db, rng, n, start, now, areas, reasons, agents) -> None:
@@ -257,63 +262,140 @@ def build_conversation(db, rng, n, start, now, areas, reasons, agents) -> None:
     ev(EventType.CLOSED, t, agent, by="agent", reason_id=reason.id)
     conv.last_message_at = conv.updated_at = t
 
-    if not urgent and rng.random() < 0.7:
-        survey = Survey(
-            conversation_id=conv.id,
-            contact_id=contact.id,
-            agent_id=agent.id,
-            kind=SurveyKind.CSAT,
-            status=SurveyStatus.SENT,
-            sent_at=t,
+
+# --- Encuesta de satisfacción (por enlace) -------------------------------------------------------
+
+AREA_DEPARTMENT = {
+    "atencion-paciente": "atencion-paciente",
+    "laboratorio": "laboratorio",
+    "imagenologia": "imagenologia",
+    "seguros-facturacion": "seguros",
+    "hospitalizacion": "hospitalizacion",
+}
+SURVEY_COMMENTS = {
+    "bad": [
+        "Esperé mucho tiempo sin que nadie me dijera nada.",
+        "Me pasaron de un área a otra varias veces.",
+        "Los resultados tardaron más de lo que me dijeron.",
+        "En caja la cola era muy larga.",
+    ],
+    "mid": [
+        "Bien en general, pero la espera fue larga.",
+        "Me atendieron bien, aunque me costó comunicarme por teléfono.",
+    ],
+    "good": [
+        "Excelente trato, muy amables.",
+        "Me explicaron todo con mucha paciencia.",
+        "Rápido y muy organizado. ¡Gracias!",
+    ],
+}
+
+
+def _fake_answers(rng, survey, area_slug) -> None:
+    nps = rng.choices(range(11), [2, 1, 1, 2, 2, 4, 6, 9, 14, 22, 37])[0]
+    mood = "good" if nps >= 9 else "mid" if nps >= 7 else "bad"
+    pick = {"good": [5, 5, 4], "mid": [4, 3, 4], "bad": [1, 2, 3]}[mood]
+    survey.nps = nps
+    survey.csat = rng.choice(pick)
+    survey.ces = min(5, max(1, rng.choice(pick) + rng.choice([-1, 0, 0, 1])))
+    best = {"good": 0.85, "mid": 0.55, "bad": 0.2}[mood]
+    survey.answers = {
+        q.id: (
+            survey_form.TOP_BOX[q.kind]
+            if rng.random() < best
+            else rng.choice([v for v, _ in q.options if v != survey_form.TOP_BOX[q.kind]])
         )
-        db.add(survey)
-        db.flush()
-        ev(EventType.SURVEY_SENT, t, agent, survey_id=survey.id, kind="csat")
-        if rng.random() < 0.6 and t + timedelta(minutes=10) < now:
-            survey.status = SurveyStatus.ANSWERED
-            survey.score = rng.choices([5, 4, 3, 2, 1], [55, 25, 10, 6, 4])[0]
-            survey.answered_at = t + timedelta(minutes=rng.randint(1, 10))
-            ev(
-                EventType.SURVEY_ANSWERED,
-                survey.answered_at,
-                survey_id=survey.id,
-                kind="csat",
-                score=survey.score,
-            )
+        for q in survey_form.QUESTIONS
+    }
+    own = AREA_DEPARTMENT.get(area_slug, "atencion-paciente")
+    others = [s for s, _ in survey_form.DEPARTMENTS if s != own]
+    visited = [own, *rng.sample(others, rng.randint(0, 2))]
+    if mood == "bad":
+        survey.departments_bad = sorted(set(visited[: rng.randint(1, len(visited))]))
+        survey.departments_good = sorted(set(visited) - set(survey.departments_bad))
+    else:
+        survey.departments_good = sorted(set(visited))
+        if mood == "mid" and rng.random() < 0.4:
+            survey.departments_bad = [rng.choice(["admision", "seguros", "laboratorio"])]
+            survey.departments_good = [
+                d for d in survey.departments_good if d not in survey.departments_bad
+            ]
+    if rng.random() < 0.45:
+        survey.comment = rng.choice(SURVEY_COMMENTS[mood])
 
 
-# --- Encuesta NPS --------------------------------------------------------------------------------
+def fake_survey(db, rng, now, channel, at, area_slug, chance, **fields) -> PatientSurvey:
+    """Una encuesta enviada en `at`; con probabilidad `chance` el paciente la responde."""
+    window = timedelta(hours=get_settings().survey_answer_window_hours)
+    survey = PatientSurvey(
+        token_hash=hashlib.sha256(f"demo-{channel}-{fields}".encode()).hexdigest(),
+        channel=channel,
+        status=SurveyStatus.SENT,
+        form_version=survey_form.VERSION,
+        sent_at=at,
+        expires_at=at + window,
+        whatsapp_status="simulated",
+        email_status="simulated" if channel == SurveyChannel.CASE else "skipped",
+        **fields,
+    )
+    answer_at = at + timedelta(minutes=rng.randint(5, 600))
+    if rng.random() < chance and answer_at < now - timedelta(minutes=1):
+        survey.status, survey.answered_at = SurveyStatus.ANSWERED, answer_at
+        survey.opened_at = answer_at - timedelta(minutes=1)
+        _fake_answers(rng, survey, area_slug)
+    elif at + window < now:
+        survey.status = SurveyStatus.EXPIRED
+    db.add(survey)
+    db.flush()
+    return survey
 
 
-def generate_nps(db, now) -> None:
-    """Respuestas de la encuesta de recomendación (0 a 10) repartidas en las dos semanas."""
+def generate_surveys(db, now) -> None:
+    """Encuestas de los chats cerrados (las de los casos salen al resolverlos, en build_case)."""
     rng = random.Random(13)  # noqa: S311 (datos ficticios reproducibles)
-    chats = db.execute(
-        select(Conversation.id, Conversation.contact_id, Conversation.closed_at)
+    slugs = {a.id: a.slug for a in db.scalars(select(Area))}
+
+    chats = db.scalars(
+        select(Conversation)
         .join(Contact, Contact.id == Conversation.contact_id)
         .where(Contact.wa_id.startswith(PREFIX), Conversation.closed_at.is_not(None))
+        .where(Conversation.assigned_agent_id.is_not(None), Conversation.is_urgent.is_(False))
         .order_by(Conversation.id)
-    ).all()
-    answered = 0
-    for conversation_id, contact_id, closed_at in rng.sample(chats, min(70, len(chats))):
-        sent = closed_at + timedelta(hours=rng.randint(2, 48))
-        if sent > now - timedelta(hours=1):
-            continue
-        survey = Survey(
-            conversation_id=conversation_id,
-            contact_id=contact_id,
-            kind=SurveyKind.NPS,
-            status=SurveyStatus.SENT,
-            sent_at=sent,
-        )
-        if rng.random() < 0.75:  # no todos responden
-            survey.status = SurveyStatus.ANSWERED
-            survey.score = rng.choices(range(11), [2, 1, 1, 2, 2, 4, 6, 9, 14, 22, 37])[0]
-            survey.answered_at = min(sent + timedelta(minutes=rng.randint(3, 600)), now)
-            answered += 1
-        db.add(survey)
+    )
+    for conv in chats:
+        if rng.random() < 0.7:
+            survey = fake_survey(
+                db,
+                rng,
+                now,
+                SurveyChannel.WHATSAPP,
+                conv.closed_at,
+                slugs.get(conv.area_id),
+                0.55,
+                area_id=conv.area_id,
+                agent_id=conv.assigned_agent_id,
+                conversation_id=conv.id,
+                contact_id=conv.contact_id,
+            )
+            db.add(
+                ConversationEvent(
+                    conversation_id=conv.id,
+                    type=EventType.SURVEY_SENT,
+                    agent_id=conv.assigned_agent_id,
+                    area_id=conv.area_id,
+                    data={"survey_id": survey.id, "kind": "link"},
+                    created_at=conv.closed_at,
+                )
+            )
+
     db.commit()
-    print(f"{answered} respuestas de NPS de demostración creadas")
+    total = db.scalar(select(func.count()).select_from(PatientSurvey))
+    answered = db.scalar(
+        select(func.count())
+        .select_from(PatientSurvey)
+        .where(PatientSurvey.status == SurveyStatus.ANSWERED)
+    )
+    print(f"{total} encuestas de demostración enviadas, {answered} respondidas")
 
 
 # --- Pacientes, casos, tareas y notificaciones ---------------------------------------------------
@@ -401,6 +483,7 @@ class Ctx:
         rng.shuffle(names)
         self.names = names
         self.patient_count = 0
+        self.survey_rng = random.Random(17)  # noqa: S311 (aparte: no altera el resto de los datos)
         self.patients: list[Patient] = []
 
     def agent_for(self, area_id):
@@ -652,6 +735,24 @@ def build_case(ctx, start, area, creator, patient, plan, conversation=None) -> C
         return finish()
     move(CaseStage.RESOLVED, at, attender)
     case.resolved_at = at
+    survey = fake_survey(
+        db,
+        ctx.survey_rng,
+        now,
+        SurveyChannel.CASE,
+        at,
+        area.slug,
+        0.5,
+        area_id=case.area_id,
+        agent_id=attender.id,
+        case_id=case.id,
+        patient_id=patient.id,
+    )
+    ev(CaseEventType.SURVEY_SENT, at, attender, survey_id=survey.id, whatsapp="simulated",
+       email="simulated")  # fmt: skip
+    if survey.answered_at:
+        scores = {"nps": survey.nps, "csat": survey.csat, "ces": survey.ces}
+        ev(CaseEventType.SURVEY_ANSWERED, survey.answered_at, None, survey_id=survey.id, **scores)
     if plan["close"] is None:
         return finish()
     at = state["t"] + timedelta(minutes=plan["close"])

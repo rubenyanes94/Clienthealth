@@ -34,7 +34,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.models import Area, ContactReason
-from app.services import case_metrics, metrics
+from app.services import case_metrics, metrics, satisfaction
 from app.services import report_analysis as an
 
 INK = colors.HexColor("#0b0b0d")
@@ -74,7 +74,8 @@ class ReportData:
     wa: dict[str, Any]
     wa_previous: dict[str, Any]
     wa_hours: list[dict[str, Any]]
-    csat_daily: list[dict[str, Any]]
+    sat: dict[str, Any]  # encuesta de satisfacción (satisfaction.summarize)
+    sat_previous: dict[str, Any]
     cases: dict[str, Any]
     cases_previous: dict[str, Any]
     case_areas: list[dict[str, Any]]
@@ -101,6 +102,10 @@ def collect(
     cases = case_metrics.load_period(db, date_from, date_to, area_id, now)
     cases_prev = case_metrics.load_period(db, prev_from, prev_to, area_id, now)
     areas = {a.id: a.name for a in db.scalars(select(Area))}
+    period, rows = satisfaction.load(db, date_from, date_to, area_id)
+    prev_period, prev_rows = satisfaction.load(db, prev_from, prev_to, area_id)
+    sat = satisfaction.summarize(rows, period)
+    sat_prev = satisfaction.summarize(prev_rows, prev_period)
     reasons = {r.id: r.name for r in db.scalars(select(ContactReason))}
     return ReportData(
         date_from=date_from,
@@ -113,7 +118,8 @@ def collect(
         wa=metrics.overview(wa),
         wa_previous=metrics.overview(wa_prev),
         wa_hours=metrics.by_hour(wa),
-        csat_daily=metrics.csat_daily(wa),
+        sat=sat,
+        sat_previous=sat_prev,
         cases=case_metrics.overview(cases),
         cases_previous=case_metrics.overview(cases_prev),
         case_areas=case_metrics.by_area(cases, areas),
@@ -288,6 +294,45 @@ def horizontal_bars(
     return drawing
 
 
+def departments_chart(rows: list[dict[str, Any]]) -> Drawing:
+    """Menciones de buena (verde) y mala (rojo) atención por departamento."""
+    height = 22 * len(rows) + 30
+    drawing = Drawing(WIDTH, height)
+    chart = HorizontalBarChart()
+    chart.x, chart.y = 150, 22
+    chart.width, chart.height = WIDTH - 190, height - 30
+    chart.data = [[d["bad"] for d in reversed(rows)], [d["good"] for d in reversed(rows)]]
+    chart.categoryAxis.categoryNames = [d["name"][:30] for d in reversed(rows)]
+    chart.categoryAxis.labels.fontName = "Helvetica"
+    chart.categoryAxis.labels.fontSize = 8
+    chart.categoryAxis.labels.fillColor = INK2
+    chart.categoryAxis.labels.dx = -4
+    chart.categoryAxis.strokeColor = LINE
+    chart.categoryAxis.tickLeft = 0
+    chart.valueAxis.valueMin = 0
+    chart.valueAxis.valueMax = max(max(d["good"], d["bad"]) for d in rows) * 1.2 or 1
+    chart.valueAxis.visible = False
+    chart.bars[0].fillColor = TONE["bad"]
+    chart.bars[1].fillColor = TONE["good"]
+    for i in (0, 1):
+        chart.bars[i].strokeColor = None
+    chart.barWidth = 7
+    chart.groupSpacing = 6
+    chart.barLabels.fontName = "Helvetica-Bold"
+    chart.barLabels.fontSize = 7.5
+    chart.barLabels.fillColor = INK
+    chart.barLabels.nudge = 8
+    chart.barLabelFormat = "%d"
+    drawing.add(chart)
+    for i, (label, color) in enumerate(
+        [("Buena atención", TONE["good"]), ("Mala atención", TONE["bad"])]
+    ):
+        x = chart.x + i * 110
+        drawing.add(Rect(x, 4, 7, 7, fillColor=color, strokeColor=None))
+        drawing.add(String(x + 10, 4.5, label, fontName="Helvetica", fontSize=8, fillColor=INK2))
+    return drawing
+
+
 def hours_chart(hours: list[dict[str, Any]]) -> Drawing:
     drawing = Drawing(WIDTH, 128)
     chart = VerticalBarChart()
@@ -313,8 +358,9 @@ def hours_chart(hours: list[dict[str, Any]]) -> Drawing:
     return drawing
 
 
-def csat_chart(days: list[dict[str, Any]]) -> Drawing | None:
-    points = [(i, d["avg"]) for i, d in enumerate(days) if d["avg"] is not None]
+def scale_chart(days: list[dict[str, Any]], key: str) -> Drawing | None:
+    """Promedio diario de una escala de 1 a 5 (CSAT o CES)."""
+    points = [(i, d[key]) for i, d in enumerate(days) if d[key] is not None]
     if len(points) < 2:
         return None
     drawing = Drawing(WIDTH, 110)
@@ -412,9 +458,12 @@ def build(data: ReportData) -> bytes:
     wa, wa_prev = data.wa, data.wa_previous
     cs, cs_prev = data.cases, data.cases_previous
 
+    sat, sat_prev = data.sat, data.sat_previous
     sections = {
-        "nps": an.nps(wa["nps"], wa_prev["nps"]),
-        "csat": an.csat(wa["csat"], wa_prev["csat"]),
+        "nps": an.nps(sat["nps"], sat_prev["nps"]),
+        "csat": an.csat(sat["csat"], sat_prev["csat"]) + an.ces(sat["ces"], sat_prev["ces"]),
+        "survey": an.response(sat["sent"], sat["response_rate"]["value"])
+        + an.departments(sat["departments"]),
         "cases": an.cases(cs, cs_prev, data.case_areas),
         "wa": an.whatsapp(wa, wa_prev, data.wa_hours),
     }
@@ -434,13 +483,26 @@ def build(data: ReportData) -> bytes:
             [
                 kpi(
                     "NPS (recomendación)",
-                    an.number(wa["nps"]["score"]),
-                    an.change(wa["nps"]["score"], wa_prev["nps"]["score"], kind="points"),
+                    an.number(sat["nps"]["score"]),
+                    an.change(sat["nps"]["score"], sat_prev["nps"]["score"], kind="points"),
                 ),
                 kpi(
                     "CSAT (satisfacción)",
-                    f"{an.number(wa['csat']['avg'], 2)} / 5" if wa["csat"]["avg"] else "—",
-                    an.change(wa["csat"]["avg"], wa_prev["csat"]["avg"], kind="score"),
+                    f"{an.number(sat['csat']['avg'], 2)} / 5" if sat["csat"]["avg"] else "—",
+                    an.change(sat["csat"]["avg"], sat_prev["csat"]["avg"], kind="score"),
+                ),
+                kpi(
+                    "CES (facilidad)",
+                    f"{an.number(sat['ces']['avg'], 2)} / 5" if sat["ces"]["avg"] else "—",
+                    an.change(sat["ces"]["avg"], sat_prev["ces"]["avg"], kind="score"),
+                ),
+                kpi(
+                    "Encuestas respondidas",
+                    an.percent(sat["response_rate"]["value"]),
+                    (
+                        f"{an.number(sat['answered'])} de {an.number(sat['sent'])} enviadas",
+                        "neutral",
+                    ),
                 ),
                 kpi(
                     "Casos atendidos a tiempo",
@@ -472,19 +534,6 @@ def build(data: ReportData) -> bytes:
                         higher_is_better=False,
                     ),
                 ),
-                kpi(
-                    "Casos creados",
-                    an.number(cs["created"]),
-                    (an.change(cs["created"], cs_prev["created"], kind="count")[0], "neutral"),
-                ),
-                kpi(
-                    "Chats de WhatsApp",
-                    an.number(wa["conversations"]),
-                    (
-                        an.change(wa["conversations"], wa_prev["conversations"], kind="count")[0],
-                        "neutral",
-                    ),
-                ),
             ]
         ),
         Spacer(0, 14),
@@ -500,7 +549,7 @@ def build(data: ReportData) -> bytes:
     ]
 
     # 2. Satisfacción
-    nps = wa["nps"]
+    nps = sat["nps"]
     nps_block = [CondPageBreak(70 * mm), Spacer(0, 14), _p("Satisfacción del paciente", "h2")]
     nps_block += [Spacer(0, 6), _p(f"NPS: {an.number(nps['score'])}", "h3"), Spacer(0, 4)]
     if nps["responses"]:
@@ -515,12 +564,49 @@ def build(data: ReportData) -> bytes:
         )
     ]
     story.append(KeepTogether(nps_block))
-    csat_block = [Spacer(0, 10), _p("Satisfacción tras la atención (CSAT)", "h3"), Spacer(0, 4)]
+    csat_block = [Spacer(0, 10), _p("Satisfacción (CSAT) y facilidad (CES)", "h3"), Spacer(0, 4)]
     csat_block.append(findings_list(sections["csat"]))
-    chart = csat_chart(data.csat_daily)
+    chart = scale_chart(sat["daily"], "csat")
     if chart:
-        csat_block += [_p("Promedio por día, escala de 1 a 5", "small"), chart]
+        csat_block += [_p("Satisfacción promedio por día, escala de 1 a 5", "small"), chart]
     story.append(KeepTogether(csat_block))
+
+    survey_block = [Spacer(0, 10), _p("Atención por departamento", "h3"), Spacer(0, 4)]
+    survey_block.append(findings_list(sections["survey"]))
+    if sat["departments"]:
+        survey_block += [
+            _p("Departamentos que los pacientes señalaron (menciones)", "small"),
+            departments_chart(sat["departments"][:8]),
+        ]
+    story.append(KeepTogether(survey_block))
+    answered_questions = [q for q in sat["questions"] if q["top"]["denominator"]]
+    if answered_questions:
+        story.append(
+            KeepTogether(
+                [
+                    Spacer(0, 10),
+                    _p("Cómo fue la atención", "h3"),
+                    Spacer(0, 4),
+                    data_table(
+                        ["Pregunta", "Mejor respuesta", "Respuestas"],
+                        [
+                            [
+                                _p(escape(q["text"]), "small"),
+                                an.percent(q["top"]["value"]),
+                                an.number(q["top"]["denominator"]),
+                            ]
+                            for q in answered_questions
+                        ],
+                        [WIDTH - 60 * mm, 32 * mm, 28 * mm],
+                    ),
+                    Spacer(0, 3),
+                    _p(
+                        "«Mejor respuesta»: porcentaje que respondió «Siempre» (o «Sí»).",
+                        "small",
+                    ),
+                ]
+            )
+        )
 
     # 3. Casos
     story += [CondPageBreak(80 * mm), Spacer(0, 14), _p("Casos entre áreas", "h2"), Spacer(0, 4)]
@@ -644,8 +730,13 @@ def build(data: ReportData) -> bytes:
 
     # 5. Glosario
     glossary = [
-        ("NPS", "qué tan probable es que el paciente recomiende el centro (encuesta mensual)."),
-        ("CSAT", "satisfacción con la atención recibida por WhatsApp, del 1 al 5."),
+        (
+            "NPS",
+            "qué tan probable es que el paciente recomiende el centro, del 0 al 10. La encuesta "
+            "llega al resolver un caso o al cerrar un chat de WhatsApp.",
+        ),
+        ("CSAT", "satisfacción general con la atención, del 1 al 5."),
+        ("CES", "qué tan fácil le resultó al paciente resolver lo que necesitaba, del 1 al 5."),
         (
             "A tiempo",
             "casos que se empezaron a atender, o chats que se respondieron, dentro de la meta.",

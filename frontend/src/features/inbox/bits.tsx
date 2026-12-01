@@ -3,6 +3,7 @@ import type { ConversationStatus, ConversationSummary, Survey } from "@/api/type
 import { Pill, type Tone } from "@/components/ui/Pill";
 import { formatElapsed, STATUS_LABEL } from "@/lib/format";
 import { useNow } from "@/lib/useNow";
+import { SURVEY_STATUS_TEXT } from "./surveyText";
 
 const STATUS_TONE: Record<ConversationStatus, Tone> = {
   bot: "neutral",
@@ -39,26 +40,24 @@ export function WaitTimer({ conversation }: { conversation: ConversationSummary 
   );
 }
 
-function scoreTone(survey: Survey): Tone {
-  const score = survey.score ?? 0;
-  if (survey.kind === "csat") return score >= 4 ? "ok" : score === 3 ? "warn" : "danger";
+/** Color según la recomendación (NPS): promotor, pasivo o detractor. */
+function npsTone(nps: number | null): Tone {
+  const score = nps ?? 0;
   return score >= 9 ? "ok" : score >= 7 ? "warn" : "danger";
 }
 
 export function SurveyPill({ survey }: { survey: Survey }) {
-  const label = survey.kind === "csat" ? "CSAT" : "NPS";
   if (survey.status === "answered") {
     return (
-      <Pill tone={scoreTone(survey)}>
+      <Pill tone={npsTone(survey.nps)}>
         <Star className="size-3" aria-hidden />
-        {label} {survey.score}/{survey.kind === "csat" ? 5 : 10}
+        NPS {survey.nps} · CSAT {survey.csat}/5
       </Pill>
     );
   }
-  const text = { sent: "enviada", expired: "sin respuesta", failed: "no enviada" }[survey.status];
   return (
     <Pill tone={survey.status === "failed" ? "danger" : "neutral"}>
-      {label} {text}
+      {SURVEY_STATUS_TEXT[survey.status]}
     </Pill>
   );
 }

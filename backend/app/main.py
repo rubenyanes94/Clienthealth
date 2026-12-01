@@ -17,6 +17,7 @@ from app.api import (
     ops,
     patients,
     reports,
+    surveys,
     webhooks,
 )
 from app.services.conversations import ConversationError
@@ -49,7 +50,9 @@ for router in (
     notifications.router,
     directory.router,
     reports.router,
+    surveys.staff,
     metrics.router,
+    surveys.public,
     admin.router,
     admin.catalog_router,
     webhooks.router,

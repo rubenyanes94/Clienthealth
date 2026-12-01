@@ -12,6 +12,7 @@ import { PatientDetailPage } from "./features/patients/PatientDetailPage";
 import { PatientsPage } from "./features/patients/PatientsPage";
 import { RequirePermission } from "./features/auth/RequirePermission";
 import { DirectoryPage } from "./features/directory/DirectoryPage";
+import { SurveyPage } from "./features/survey/SurveyPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { LazyPanelsPage, LazyReportsPage } from "./features/metrics/lazy";
 
@@ -19,6 +20,8 @@ export const router = createBrowserRouter([
   { path: "/login", element: <LoginPage /> },
   { path: "/recuperar", element: <ForgotPasswordPage /> },
   { path: "/restablecer", element: <ResetPasswordPage /> },
+  // Pública: la abre el paciente desde el enlace de WhatsApp, el correo o el QR.
+  { path: "/encuesta/:token", element: <SurveyPage /> },
   {
     element: (
       <RequireAuth>

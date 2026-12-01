@@ -72,7 +72,9 @@ class Conversation(Base):
         back_populates="conversation", order_by="Message.id"
     )
     events: Mapped[list["ConversationEvent"]] = relationship(order_by="ConversationEvent.id")
-    surveys: Mapped[list["Survey"]] = relationship(order_by="Survey.id")
+    surveys: Mapped[list["PatientSurvey"]] = relationship(  # noqa: F821 (models/feedback.py)
+        order_by="PatientSurvey.id", viewonly=True
+    )
 
     def touch(self) -> None:
         """Marca un cambio para que el polling de /inbox/changes lo detecte."""
@@ -127,7 +129,11 @@ class ConversationEvent(Base):
 
 
 class Survey(Base):
-    """Una encuesta enviada (CSAT o NPS) y, si llegó, su respuesta. Solo guarda la puntuación."""
+    """LEGADO: encuesta de una sola pregunta respondida en el chat. Ya no se escribe.
+
+    La reemplazó `PatientSurvey` (encuesta por enlace). La tabla se conserva hasta una migración
+    posterior que la elimine (patrón expand → migrate → contract, docs/INFRAESTRUCTURA.md §7).
+    """
 
     __tablename__ = "surveys"
     __table_args__ = (

@@ -20,8 +20,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import Area, Conversation, ConversationEvent, Survey
-from app.models.enums import EventType, SurveyKind, SurveyStatus
+from app.models import Area, ConversationEvent, PatientSurvey
+from app.models.enums import EventType, SurveyChannel, SurveyKind, SurveyStatus
 from app.services.business_time import Calendar, Interval, active_business_minutes, load_calendar
 
 DEFAULT_SLA_MINUTES = 15
@@ -417,21 +417,23 @@ def load_period(
         if facts and period.contains(facts.created_at) and area_id is None:
             conversations.append(facts)
 
+    # Encuestas de los chats (por enlace): cada una aporta su CSAT y su NPS.
     survey_query = (
-        select(Survey, Conversation.area_id)
-        .join(Conversation, Conversation.id == Survey.conversation_id)
-        .where(Survey.sent_at < period.end)
+        select(PatientSurvey)
+        .where(PatientSurvey.channel == SurveyChannel.WHATSAPP)
+        .where(PatientSurvey.sent_at < period.end)
         .where(
-            (Survey.answered_at >= period.start)
-            | ((Survey.answered_at.is_(None)) & (Survey.sent_at >= period.start))
+            (PatientSurvey.answered_at >= period.start)
+            | ((PatientSurvey.answered_at.is_(None)) & (PatientSurvey.sent_at >= period.start))
         )
     )
     if area_id is not None:
-        survey_query = survey_query.where(Conversation.area_id == area_id)
+        survey_query = survey_query.where(PatientSurvey.area_id == area_id)
     surveys = [
-        SurveyRow(s.kind, s.status, s.score, s.sent_at, s.answered_at, s.agent_id, area)
-        for s, area in db.execute(survey_query)
+        SurveyRow(kind, s.status, score, s.sent_at, s.answered_at, s.agent_id, s.area_id)
+        for s in db.scalars(survey_query)
         if s.answered_at is None or period.contains(s.answered_at)
+        for kind, score in ((SurveyKind.CSAT, s.csat), (SurveyKind.NPS, s.nps))
     ]
     return PeriodData(period, rules, episodes, conversations, surveys, all_events, area_id)
 
