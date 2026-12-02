@@ -170,7 +170,7 @@ transacción. Sin evento, la acción no cuenta en los indicadores.
 | `POST /conversations/{id}/messages` | Responder (`is_internal_note` para notas internas) |
 | `POST /conversations/{id}/pending` · `/resume` | Pausar y reanudar hitos (esperando al paciente) |
 | `POST /conversations/{id}/transfer` | Cambiar de área (vuelve a cola) |
-| `POST /conversations/{id}/close` | Cerrar: `contact_reason_id` obligatorio + `send_survey` (CSAT) |
+| `POST /conversations/{id}/close` | Cerrar: `contact_reason_id` obligatorio + `send_survey` (enlace a la encuesta en el chat) |
 | `POST /conversations/{id}/reopen` | Reabrir |
 | `GET /catalog` | Áreas y motivos activos (cualquier agente; para transferir y cerrar) |
 | `POST /copilot/{id}/summary` · `/suggest` · `/rewrite` · `/reason` | Copiloto Gemini |
@@ -183,7 +183,9 @@ transacción. Sin evento, la acción no cuenta en los indicadores.
 | `GET /cases/{id}/conversation` | El chat del que nació el caso, en solo lectura, para quien puede ver el caso |
 | `GET /directory` · `POST /directory/import?apply=` | Directorio de consultorios: todo el listado; importar desde la web del centro (vista previa y aplicar) |
 | `GET /cases/live` | Situación de la sala: conteos y tiempos, sin datos de pacientes |
-| `PUT /contacts/{id}/consent` | Registrar o retirar el consentimiento para mensajes proactivos (NPS) |
+| `PUT /contacts/{id}/consent` | Registrar o retirar el consentimiento para mensajes proactivos |
+| `POST /public/surveys/open` · `/public/surveys/answer` | **Sin sesión**: la página `/encuesta/<código>` abre y responde la encuesta. El código va en el cuerpo |
+| `GET /metrics/satisfaction?from=&to=&area_id=&channel=` · `/comments` | Encuesta: NPS, CSAT, CES, preguntas, departamentos y comentarios (supervisor) |
 | `GET /metrics/overview?from=&to=&area_id=` · `/by-hour` · `/by-agent` · `/by-area` · `/reasons` · `/csat-daily` | Paneles (supervisor). Definiciones en `docs/METRICAS.md` |
 | `GET /reports/indicators.pdf?from=&to=&area_id=` | Informe en PDF: indicadores, comparación con el período anterior, conclusiones y gráficas (supervisor) |
 | `GET /metrics/cases/overview?from=&to=&area_id=` · `/by-area` · `/by-agent` · `/reasons` | Indicadores del módulo de Casos (supervisor) |
@@ -203,13 +205,12 @@ transacción. Sin evento, la acción no cuenta en los indicadores.
 3. Mensaje entrante: buscar o crear el `Contact` y la conversación abierta, o abrir una nueva. Si la
    última se cerró hace menos de `reopen_window_hours`, **reabrirla** y registrar `REOPENED`. Después
    ejecutar el clasificador de urgencia y luego el flujo del bot.
-4. Respuesta a encuesta (botón, número o estrellas): se completa el `Survey` pendiente y se registra
-   `SURVEY_ANSWERED`, **sin reabrir** el caso. Solo cuenta si el paciente no tiene otra conversación
-   activa; cualquier otro mensaje vence la encuesta (así un "5" del menú del bot nunca es una nota).
+4. Las encuestas ya no se responden en el chat: llevan un enlace a una página (§21). Un mensaje del
+   paciente después de la encuesta es un mensaje más.
 5. Estados (`sent`, `delivered`, `read`, `failed`): actualizar `Message.status` (solo hacia adelante;
    `failed` siempre se aplica).
 6. Envíos salientes: respetar la ventana de 24 h. Fuera de ella solo se envían **plantillas
-   aprobadas** (la encuesta CSAT es una plantilla).
+   aprobadas** (fuera de ella, la encuesta sale con la plantilla `encuesta_enlace`).
 7. Si `whatsapp_dry_run` es verdadero, no se llama a Meta; el mensaje queda con estado `SIMULATED`.
    Es el modo por defecto en local y en previews.
 8. El webhook de Meta apunta **solo al dominio de producción**. Los previews tienen Deployment
@@ -308,11 +309,11 @@ min. **Pro** permite ejecuciones cada minuto. Por eso el diseño **no depende de
 
 | Necesidad | Solución sin cron frecuente |
 |---|---|
-| Encuesta CSAT | Se envía **dentro** de `POST /close`, respetando `survey_cooldown_days` |
+| Encuesta | Sale **dentro** de `POST /close` (chat) y del paso a *Resuelto* (caso), respetando `survey_cooldown_days` |
 | Reapertura | Se decide en el webhook, cuando el paciente vuelve a escribir |
 | Abandono | `daily-rollup` registra `ABANDONED` en casos en cola sin respuesta humana tras `abandon_after_hours` (una vez por entrada en cola) |
 | Agregados de paneles | `daily-rollup` diario |
-| NPS mensual | `daily-rollup` comprueba si es el día configurado y envía a una muestra |
+| Encuestas vencidas | `daily-rollup` marca `expired` las que pasaron su plazo sin respuesta |
 
 Los endpoints `/api/cron/*` exigen `Authorization: Bearer ${CRON_SECRET}` y son **idempotentes**.
 
@@ -336,10 +337,10 @@ Los endpoints `/api/cron/*` exigen `Authorization: Bearer ${CRON_SECRET}` y son 
 | `WHATSAPP_PHONE_NUMBER_ID` | Manual (solo prod) | |
 | `WHATSAPP_GRAPH_VERSION` | Opcional | Por defecto `v23.0` |
 | `WHATSAPP_FORCE_DRY_RUN` | Opcional | `true` fuerza simulación aunque haya credenciales |
-| `WHATSAPP_CSAT_TEMPLATE` · `WHATSAPP_NPS_TEMPLATE` | Opcional | Nombres de las plantillas aprobadas (`encuesta_csat`, `encuesta_nps`) |
+| `WHATSAPP_SURVEY_TEMPLATE` | Opcional | Plantilla aprobada de la encuesta, con un parámetro en el cuerpo: el enlace (`encuesta_enlace`) |
 | `WHATSAPP_TEMPLATE_LANGUAGE` | Opcional | Por defecto `es` |
-| `SURVEY_COOLDOWN_DAYS` · `SURVEY_ANSWER_WINDOW_HOURS` | Opcional | 30 días entre CSAT al mismo paciente · 72 h para responder |
-| `NPS_DAY_OF_MONTH` · `NPS_SAMPLE_SIZE` | Opcional | Día del mes (hora de Caracas) y tamaño de la muestra (1 y 50) |
+| `SURVEY_COOLDOWN_DAYS` · `SURVEY_ANSWER_WINDOW_HOURS` | Opcional | Como máximo una encuesta por paciente cada 7 días · el enlace vence a las 168 h (7 días) |
+| `CENTER_NAME` | Opcional | Nombre que firma la encuesta y su correo (por defecto `Centro Médico de Caracas`) |
 | `COPILOT_TIMEOUT_SECONDS` | Opcional | Por defecto 15 |
 | `EMERGENCY_MESSAGE` | Opcional | Texto oficial de Emergencia (pendiente de aprobación, §16) |
 | `GEMINI_API_KEY` | Manual | |
@@ -415,7 +416,8 @@ Las conversaciones contienen datos de salud, así que estas reglas aplican a tod
 - **Rate limit** en `/auth/login`, mediante el Firewall de Vercel o una regla simple en la base (fase 4).
 - **Encabezados de seguridad** en el servicio `web`: `Content-Security-Policy`,
   `X-Content-Type-Options`, `Referrer-Policy`, `X-Frame-Options`.
-- **Consentimiento**: `Contact.opt_in_at` es obligatorio para enviar plantillas proactivas, como el NPS.
+- **Consentimiento**: `Contact.opt_in_at` registra la autorización para mensajes proactivos. La
+  encuesta no lo exige porque responde a una atención que el paciente pidió (confirmar con legal, §16).
 - **Gemini**: datos seudonimizados (§5.6). No se usa para decidir urgencias.
 - **Secretos** solo en las variables de entorno de Vercel.
 - Antes de producción: revisión legal del manejo de datos de salud (habeas data y secreto médico en
@@ -491,9 +493,11 @@ Cada fase termina con sus pruebas en verde y un deploy de preview funcionando.
 - Catálogo inicial de motivos de contacto (el seed actual es provisional).
 - Texto oficial del mensaje de Emergencia y lista de palabras de urgencia.
 - Textos de las preguntas frecuentes del bot (el horario del seed es un marcador provisional).
-- Número de WhatsApp Business, verificación del negocio en Meta y plantillas (CSAT, NPS, reapertura).
+- Número de WhatsApp Business, verificación del negocio en Meta y plantillas (`encuesta_enlace`,
+  reapertura). Texto propuesto de la encuesta en `docs/ENCUESTA.md`.
+- Preguntas definitivas de la encuesta y lista de departamentos (versión de trabajo en `docs/ENCUESTA.md`).
 - Canales de la fase 1: ¿solo WhatsApp, o también Instagram y web?
-- Proveedor de correo (SMTP) y dominio remitente verificado, para las invitaciones.
+- Proveedor de correo (SMTP) y dominio remitente verificado, para las invitaciones y la encuesta.
 - Valor de la meta del módulo de Casos: una sola para todas las áreas, 15 min de forma provisional
   (`CASE_GOAL_MINUTES`).
 - Plan de Vercel (Pro para producción) y región de la base de Neon (la más cercana: `us-east`).
@@ -522,6 +526,9 @@ Diferencias con la versión original de este documento y su motivo:
 8. **Pendiente de Fase 0**: validar el deploy de preview en Vercel (requiere la cuenta del proyecto).
 
 ## 18. Notas de implementación (fase 2)
+
+> Los puntos 1 a 3 y 6 quedaron reemplazados por la encuesta por enlace (§21). La tabla `surveys` se
+> conserva sin uso hasta una migración que la elimine.
 
 1. **Modelo `Survey`** (en lugar de `SurveyResponse`): una fila por encuesta enviada, con su estado
    (`sent`, `answered`, `expired`, `failed`) y solo la puntuación. Nunca se guarda texto libre.
@@ -642,3 +649,29 @@ Diferencias con la versión original de este documento y su motivo:
     datos agregados, nunca datos de pacientes. Las conclusiones en lenguaje sencillo salen de
     `services/report_analysis.py`, con criterios documentados en `docs/METRICAS.md`. Al generarse en
     el servidor, más adelante se podrá enviar por correo de forma programada.
+
+## 21. Encuesta de satisfacción por enlace
+
+1. **Una sola encuesta, general** (`services/survey_form.py`, versión en cada respuesta): NPS (0–10),
+   CSAT (1–5), CES (1–5), cuatro preguntas de la atención, en qué departamentos fue buena o mala y un
+   comentario opcional. Adaptada del borrador del centro (`docs/ENCUESTA.md`).
+2. **Cuándo sale**: al pasar un caso a *Resuelto* (una sola vez por caso) y al cerrar un chat (si el
+   agente no la desmarca y no fue urgencia). Como máximo una por paciente cada `SURVEY_COOLDOWN_DAYS`,
+   contando casos y chats (por `patient_id` o `contact_id`).
+3. **Por dónde**: caso → WhatsApp al teléfono de la ficha (texto libre si hay ventana de 24 h, si no la
+   plantilla `encuesta_enlace`) **y** correo con botón y QR (`segno`, PNG incrustado por Content-ID).
+   Chat → en el mismo chat; el mensaje guardado dice «[Encuesta] …» sin el enlace. Cada canal queda
+   en `whatsapp_status` / `email_status` (`sent`, `simulated`, `failed`, `skipped`); si ninguno salió,
+   la encuesta queda `failed` y no cuenta para el enfriamiento.
+4. **Enlace**: `APP_BASE_URL/encuesta/<código>`, con un código aleatorio de 24 bytes. En la base solo se
+   guarda su SHA-256. Va en la ruta (no tras `#`) porque la plantilla de Meta lo inserta como texto y el
+   QR debe ser corto; la API lo recibe en el **cuerpo**, para que no quede en sus registros. Un solo
+   uso; vence a las `SURVEY_ANSWER_WINDOW_HOURS`. La página no muestra datos del paciente.
+5. **Eventos**: `SURVEY_SENT` y `SURVEY_ANSWERED` en `case_events` o `conversation_events`, con los
+   puntajes pero **nunca el comentario**.
+6. **Serverless**: se envía dentro de la misma petición, con los tiempos de espera de Meta y del SMTP;
+   un fallo no impide resolver el caso ni cerrar el chat.
+7. **Indicadores**: `services/satisfaction.py` (`/metrics/satisfaction`), el panel y las tablas de
+   *Satisfacción*, y el informe PDF. El CSAT y el NPS del panel de WhatsApp salen de las encuestas de
+   los chats. Fórmulas en `docs/METRICAS.md`.
+

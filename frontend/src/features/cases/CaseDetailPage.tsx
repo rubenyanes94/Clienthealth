@@ -29,6 +29,8 @@ import {
 import { CaseChatDialog } from "./CaseChatDialog";
 import { StagePath } from "./StagePath";
 import { STAGE_LABEL, stepLabel } from "./stages";
+import { SurveyPill } from "@/features/inbox/bits";
+import { SURVEY_STATUS_TEXT } from "@/features/inbox/surveyText";
 import { TASK_LABEL } from "./tasks";
 import { TasksCard } from "./TasksCard";
 
@@ -74,8 +76,34 @@ function useEventText() {
         return `Tarea «${TASK_LABEL[d.task_type as CaseTaskType]}» completada`;
       case "task_cancelled":
         return `Tarea «${TASK_LABEL[d.task_type as CaseTaskType]}» cancelada`;
+      case "survey_sent":
+        return `Encuesta enviada al paciente (${deliveredBy(d.whatsapp, d.email) || "no salió"})`;
+      case "survey_answered":
+        return `El paciente respondió la encuesta: NPS ${String(d.nps)}, CSAT ${String(d.csat)}/5, CES ${String(d.ces)}/5`;
     }
   };
+}
+
+/** «WhatsApp y correo», según por dónde salió el enlace. */
+function deliveredBy(whatsapp: unknown, email: unknown): string {
+  const ok = (status: unknown) => status === "sent" || status === "simulated";
+  return [ok(whatsapp) && "WhatsApp", ok(email) && "correo"].filter(Boolean).join(" y ");
+}
+
+function SurveyInfo({ item }: { item: CaseDetail }) {
+  const survey = item.surveys.at(-1);
+  if (!survey) {
+    if (item.stage !== "resolved" && item.stage !== "closed") return <>Al resolver el caso</>;
+    return <span className="text-ink-3">No se envió: recibió una en los últimos 7 días</span>;
+  }
+  if (survey.status === "answered") return <SurveyPill survey={survey} />;
+  const by = deliveredBy(survey.whatsapp_status, survey.email_status);
+  return (
+    <>
+      {SURVEY_STATUS_TEXT[survey.status]}
+      {by && survey.status !== "failed" && ` por ${by}`}
+    </>
+  );
 }
 
 function Info({ label, children }: { label: string; children: ReactNode }) {
@@ -314,6 +342,9 @@ export function CaseDetailPage() {
                         </Info>
                         <Info label="Cerrado">
                           {c.closed_at ? formatDateTime(c.closed_at) : "—"}
+                        </Info>
+                        <Info label="Encuesta">
+                          <SurveyInfo item={c} />
                         </Info>
                       </div>
                     </dl>

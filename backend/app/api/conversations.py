@@ -30,7 +30,7 @@ def to_detail(db: Session, conversation: Conversation) -> ConversationDetail:
     out = ConversationDetail.model_validate(conversation)
     if conversation.status != ConversationStatus.CLOSED:
         # Para que el diálogo de cierre diga de antemano si saldrá la encuesta.
-        out.csat_skip_reason = surveys.csat_skip_reason(db, conversation)
+        out.survey_skip_reason = surveys.conversation_skip_reason(db, conversation)
     patient = db.scalar(select(Patient).where(Patient.contact_id == conversation.contact_id))
     out.patient = PatientRef.model_validate(patient) if patient else None
     linked = db.scalars(

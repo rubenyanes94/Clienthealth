@@ -1,238 +1,377 @@
-"""Encuestas CSAT (al cerrar) y NPS (muestreo mensual), y captura de sus respuestas.
+"""Encuesta de satisfacción por enlace (NPS, CSAT y CES): envío y respuestas.
 
-Solo se guarda la puntuación. Las encuestas se envían como plantillas aprobadas porque pueden salir
-fuera de la ventana de 24 h.
+- **Caso resuelto**: el enlace sale por WhatsApp al teléfono del paciente y por correo, con un QR.
+- **Chat de WhatsApp cerrado**: el enlace sale en el mismo chat.
+
+Como máximo una encuesta por paciente cada `SURVEY_COOLDOWN_DAYS`. El enlace es personal y de un
+solo uso; en la base solo queda su SHA-256 y en el chat se guarda sin el enlace. Se envía dentro de
+la misma petición (serverless): si WhatsApp o el correo fallan, el caso o el chat igual se cierran
+y la encuesta queda con el canal en `failed`.
 """
 
+import hashlib
+import html
+import io
 import logging
-import re
+import secrets
+from dataclasses import dataclass
 from datetime import datetime, timedelta
+from typing import Any
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import exists, func, select
-from sqlalchemy.orm import Session, aliased
+import segno
+from sqlalchemy import func, or_, select, update
+from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.base import utcnow
-from app.models import Agent, Contact, Conversation, Message, Survey
+from app.models import Agent, Case, Conversation, Patient, PatientSurvey
 from app.models.enums import (
-    ConversationStatus,
+    CaseEventType,
     EventType,
-    MessageDirection,
     MessageStatus,
     SenderType,
-    SurveyKind,
+    SurveyChannel,
     SurveyStatus,
 )
-from app.services import events
+from app.services import email, events, survey_form, whatsapp
 from app.services.outbound import send_message, send_template
 
 logger = logging.getLogger(__name__)
 
-SCALE = {SurveyKind.CSAT: (1, 5), SurveyKind.NPS: (0, 10)}
-
-# Texto que ve el agente en el chat; el contenido real lo define la plantilla aprobada en Meta.
-PREVIEW = {
-    SurveyKind.CSAT: "[Plantilla] Encuesta de satisfacción: califique la atención del 1 al 5.",
-    SurveyKind.NPS: "[Plantilla] Del 0 al 10, ¿qué tan probable es que nos recomiende?",
-}
-THANKS = "¡Gracias por su respuesta! Nos ayuda a mejorar la atención."
-
-_NUMBER = re.compile(r"\s*(\d{1,2})\s*(?:/\s*(?:5|10))?\s*(?:puntos?)?\s*[.!]*\s*")
+SHOWN_IN_CHAT = "[Encuesta] Se envió al paciente su enlace personal a la encuesta de satisfacción."
+MONTHS = [
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+]  # fmt: skip
 
 
-def parse_score(text: str, kind: SurveyKind) -> int | None:
-    """ "4", "4/5", "⭐⭐⭐⭐" o la etiqueta del botón de la plantilla."""
-    low, high = SCALE[kind]
-    stripped = text.strip()
-    if kind == SurveyKind.CSAT and stripped and set(stripped) <= {"⭐", "★", " "}:
-        score = stripped.count("⭐") + stripped.count("★")
-    elif match := _NUMBER.fullmatch(text):
-        score = int(match.group(1))
-    else:
-        return None
-    return score if low <= score <= high else None
+class SurveyNotFound(LookupError):
+    pass
 
 
-def _template(kind: SurveyKind) -> str:
-    settings = get_settings()
+@dataclass(frozen=True)
+class Issued:
+    survey: PatientSurvey
+    link: str
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def link_for(token: str) -> str:
+    return f"{get_settings().app_base_url.rstrip('/')}/encuesta/{token}"
+
+
+def invitation_text(link: str) -> str:
+    name = get_settings().center_name
     return (
-        settings.whatsapp_csat_template
-        if kind == SurveyKind.CSAT
-        else (settings.whatsapp_nps_template)
+        f"¡Gracias por confiar en {name}! ¿Nos regala 1 minuto? Cuéntenos cómo fue su atención "
+        f"en esta encuesta: {link}"
     )
 
 
-def _send(db: Session, conversation: Conversation, kind: SurveyKind, agent: Agent | None) -> Survey:
-    message = send_template(db, conversation, _template(kind), PREVIEW[kind])
-    failed = message.status == MessageStatus.FAILED
-    survey = Survey(
-        conversation_id=conversation.id,
-        contact_id=conversation.contact_id,
-        agent_id=agent.id if agent else None,
-        kind=kind,
-        status=SurveyStatus.FAILED if failed else SurveyStatus.SENT,
-        message_id=message.id,
-        sent_at=utcnow(),
+def _delivery(status: MessageStatus) -> str:
+    if status == MessageStatus.SIMULATED:
+        return "simulated"
+    return "failed" if status == MessageStatus.FAILED else "sent"
+
+
+# --- Cuándo se envía -----------------------------------------------------------------------------
+
+
+def _recent(db: Session, patient_id: int | None, contact_id: int | None) -> bool:
+    """¿Ya recibió una encuesta en los últimos días? Cuenta igual por caso o por chat."""
+    who = []
+    if patient_id is not None:
+        who.append(PatientSurvey.patient_id == patient_id)
+    if contact_id is not None:
+        who.append(PatientSurvey.contact_id == contact_id)
+    if not who:
+        return False
+    cutoff = utcnow() - timedelta(days=get_settings().survey_cooldown_days)
+    return (
+        db.scalar(
+            select(PatientSurvey.id)
+            .where(or_(*who), PatientSurvey.sent_at >= cutoff)
+            .where(PatientSurvey.status != SurveyStatus.FAILED)
+            .limit(1)
+        )
+        is not None
+    )
+
+
+def conversation_skip_reason(db: Session, conversation: Conversation) -> str | None:
+    """Por qué no saldría la encuesta al cerrar este chat (None = sí sale)."""
+    if conversation.is_urgent:
+        return "urgent"  # no se pide calificación tras una urgencia
+    patient_id = db.scalar(select(Patient.id).where(Patient.contact_id == conversation.contact_id))
+    return "cooldown" if _recent(db, patient_id, conversation.contact_id) else None
+
+
+def new_token() -> str:
+    return secrets.token_urlsafe(24)
+
+
+def _issue(db: Session, channel: SurveyChannel, **fields: Any) -> Issued:
+    token = new_token()
+    now = utcnow()
+    survey = PatientSurvey(
+        token_hash=_hash(token),
+        channel=channel,
+        status=SurveyStatus.SENT,
+        form_version=survey_form.VERSION,
+        sent_at=now,
+        expires_at=now + timedelta(hours=get_settings().survey_answer_window_hours),
+        **fields,
     )
     db.add(survey)
     db.flush()
-    if not failed:
+    return Issued(survey, link_for(token))
+
+
+def send_for_conversation(
+    db: Session, conversation: Conversation, agent: Agent | None
+) -> PatientSurvey | None:
+    """Al cerrar un chat: el enlace va en el chat (texto libre o plantilla, según la ventana)."""
+    if conversation_skip_reason(db, conversation) is not None:
+        return None
+    patient_id = db.scalar(select(Patient.id).where(Patient.contact_id == conversation.contact_id))
+    issued = _issue(
+        db,
+        SurveyChannel.WHATSAPP,
+        conversation_id=conversation.id,
+        contact_id=conversation.contact_id,
+        patient_id=patient_id,
+        area_id=conversation.area_id,
+        agent_id=agent.id if agent else None,
+    )
+    if whatsapp.within_service_window(conversation.last_inbound_at, utcnow()):
+        message = send_message(
+            db,
+            conversation,
+            invitation_text(issued.link),
+            sender_type=SenderType.SYSTEM,
+            shown=SHOWN_IN_CHAT,
+        )
+    else:
+        message = send_template(
+            db,
+            conversation,
+            get_settings().whatsapp_survey_template,
+            SHOWN_IN_CHAT,
+            body_params=[issued.link],
+        )
+    survey = issued.survey
+    survey.whatsapp_status = _delivery(message.status)
+    survey.email_status = "skipped"
+    if survey.whatsapp_status == "failed":
+        survey.status = SurveyStatus.FAILED
+    else:
         events.record(
             db,
             conversation,
             EventType.SURVEY_SENT,
             agent=agent,
-            data={"survey_id": survey.id, "kind": kind.value},
+            data={"survey_id": survey.id, "kind": "link"},
         )
     return survey
 
 
-def csat_skip_reason(db: Session, conversation: Conversation) -> str | None:
-    """Por qué no se enviaría la CSAT al cerrar este caso (None = se envía)."""
-    if conversation.is_urgent:
-        return "urgent"  # no se pide calificación tras una urgencia
-    cutoff = utcnow() - timedelta(days=get_settings().survey_cooldown_days)
-    recent = db.scalar(
-        select(Survey.id).where(
-            Survey.contact_id == conversation.contact_id,
-            Survey.kind == SurveyKind.CSAT,
-            Survey.status != SurveyStatus.FAILED,
-            Survey.sent_at >= cutoff,
+def _patient_window_open(db: Session, patient: Patient) -> bool:
+    if patient.contact_id is None:
+        return False
+    last = db.scalar(
+        select(func.max(Conversation.last_inbound_at)).where(
+            Conversation.contact_id == patient.contact_id
         )
     )
-    return "cooldown" if recent else None
+    return whatsapp.within_service_window(last, utcnow())
 
 
-def maybe_send_csat(db: Session, conversation: Conversation, agent: Agent) -> Survey | None:
-    if csat_skip_reason(db, conversation) is not None:
-        return None
-    return _send(db, conversation, SurveyKind.CSAT, agent)
+def send_for_case(db: Session, case: Case, agent: Agent | None) -> PatientSurvey | None:
+    """Al resolver un caso: enlace por WhatsApp al teléfono del paciente y por correo con QR.
 
-
-def _pending_survey(db: Session, contact: Contact) -> Survey | None:
-    window = timedelta(hours=get_settings().survey_answer_window_hours)
-    return db.scalar(
-        select(Survey)
-        .where(
-            Survey.contact_id == contact.id,
-            Survey.status == SurveyStatus.SENT,
-            Survey.sent_at >= utcnow() - window,
-        )
-        .order_by(Survey.id.desc())
-        .limit(1)
-        .with_for_update()
-    )
-
-
-def capture_answer(
-    db: Session, contact: Contact, text: str, kind_of_message: str, wamid: str
-) -> bool:
-    """Si el mensaje responde a una encuesta pendiente, la registra y devuelve True.
-
-    Solo se interpreta como respuesta si el paciente no tiene otra conversación activa (así un "5"
-    en el menú del bot nunca se toma como calificación). Cualquier otro mensaje vence la encuesta.
+    Una sola vez por caso (si se reabre y se vuelve a resolver, no se repite).
     """
-    survey = _pending_survey(db, contact)
-    if survey is None:
-        return False
-
-    has_active = db.scalar(
-        select(Conversation.id).where(
-            Conversation.contact_id == contact.id,
-            Conversation.status != ConversationStatus.CLOSED,
-        )
+    if db.scalar(select(PatientSurvey.id).where(PatientSurvey.case_id == case.id)) is not None:
+        return None
+    patient = case.patient
+    if _recent(db, patient.id, patient.contact_id):
+        return None
+    issued = _issue(
+        db,
+        SurveyChannel.CASE,
+        case_id=case.id,
+        patient_id=patient.id,
+        contact_id=patient.contact_id,
+        area_id=case.area_id,
+        agent_id=case.assigned_agent_id or (agent.id if agent else None),
     )
-    score = None if has_active else parse_score(text, survey.kind)
-    if score is None:
-        survey.status = SurveyStatus.EXPIRED
-        return False
+    survey = issued.survey
 
+    if patient.phone:
+        if _patient_window_open(db, patient):
+            result = whatsapp.send_text(patient.phone, invitation_text(issued.link))
+        else:
+            result = whatsapp.send_template(
+                patient.phone, get_settings().whatsapp_survey_template, [issued.link]
+            )
+        survey.whatsapp_status = _delivery(result.status)
+    else:
+        survey.whatsapp_status = "skipped"
+
+    if patient.email:
+        subject, text, body, images = case_email(patient.first_name, issued.link, survey.expires_at)
+        sent = email.send(patient.email, subject, text, body, images)
+        survey.email_status = "sent" if sent.sent else ("simulated" if sent.dry_run else "failed")
+    else:
+        survey.email_status = "skipped"
+
+    if {survey.whatsapp_status, survey.email_status} <= {"failed", "skipped"}:
+        survey.status = SurveyStatus.FAILED
+    events.record_case(
+        db,
+        case,
+        CaseEventType.SURVEY_SENT,
+        agent=agent,
+        data={
+            "survey_id": survey.id,
+            "whatsapp": survey.whatsapp_status,
+            "email": survey.email_status,
+        },
+    )
+    logger.info(
+        "survey_sent",
+        extra={"event": "survey_sent", "survey_id": survey.id, "case_id": case.id},
+    )
+    return survey
+
+
+# --- Correo con QR -------------------------------------------------------------------------------
+
+
+def qr_png(link: str) -> bytes:
+    buffer = io.BytesIO()
+    segno.make(link, error="m").save(buffer, kind="png", scale=6, border=2, dark="#0b0b0d")
+    return buffer.getvalue()
+
+
+def _local_date(moment: datetime) -> str:
+    local = moment.astimezone(ZoneInfo(get_settings().timezone))
+    return f"{local.day} de {MONTHS[local.month - 1]}"
+
+
+def case_email(
+    first_name: str, link: str, expires_at: datetime
+) -> tuple[str, str, str, dict[str, bytes]]:
+    center = get_settings().center_name
+    until = _local_date(expires_at)
+    subject = f"¿Cómo fue su atención en {center}? (1 minuto)"
+    text = (
+        f"Hola, {first_name}:\n\n"
+        f"Gracias por confiar en {center}. Queremos saber cómo fue su atención para seguir "
+        "mejorando. La encuesta toma 1 minuto:\n\n"
+        f"{link}\n\n"
+        f"El enlace es personal y vale hasta el {until}.\n"
+    )
+    name, url, ctr = html.escape(first_name), html.escape(link), html.escape(center)
+    body = f"""\
+<div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;color:#0b0b0d">
+  <p style="font-size:16px">Hola, {name}:</p>
+  <p style="font-size:16px;line-height:1.5">Gracias por confiar en {ctr}. Queremos saber cómo fue
+  su atención para seguir mejorando. La encuesta toma <b>1 minuto</b>.</p>
+  <p style="text-align:center;margin:28px 0">
+    <a href="{url}" style="background:#0b0b0d;color:#ffffff;padding:14px 28px;border-radius:999px;
+    text-decoration:none;font-size:16px;font-weight:bold;display:inline-block">Responder la
+    encuesta</a>
+  </p>
+  <p style="text-align:center;font-size:14px;color:#3f3f46">O escanee este código con la cámara
+  de su teléfono:</p>
+  <p style="text-align:center"><img src="cid:qr" width="180" height="180"
+  alt="Código QR de la encuesta"></p>
+  <p style="font-size:13px;color:#71717a">El enlace es personal y vale hasta el {until}.
+  Si el botón no funciona, copie esta dirección: {url}</p>
+</div>"""
+    return subject, text, body, {"qr": qr_png(link)}
+
+
+# --- Respuestas (página pública) -----------------------------------------------------------------
+
+
+def _find(db: Session, token: str, *, lock: bool = False) -> PatientSurvey:
+    query = select(PatientSurvey).where(PatientSurvey.token_hash == _hash(token))
+    survey = db.scalar(query.with_for_update() if lock else query)
+    if survey is None or survey.status == SurveyStatus.FAILED:
+        raise SurveyNotFound("Este enlace de encuesta no es válido")
+    return survey
+
+
+def _state(survey: PatientSurvey, now: datetime) -> str:
+    if survey.status == SurveyStatus.ANSWERED:
+        return "answered"
+    if survey.status == SurveyStatus.EXPIRED or survey.expires_at <= now:
+        return "expired"
+    return "open"
+
+
+def open_survey(db: Session, token: str) -> dict[str, Any]:
+    survey = _find(db, token)
     now = utcnow()
-    conversation = db.get(Conversation, survey.conversation_id, with_for_update=True)
-    message = Message(
-        conversation_id=conversation.id,
-        direction=MessageDirection.INBOUND,
-        sender_type=SenderType.CONTACT,
-        message_type=kind_of_message,
-        body=text,
-        external_id=wamid,
-        status=MessageStatus.RECEIVED,
-        created_at=now,
+    state = _state(survey, now)
+    if state == "open" and survey.opened_at is None:
+        survey.opened_at = now
+        db.commit()
+    return {
+        "state": state,
+        "center_name": get_settings().center_name,
+        "channel": survey.channel,
+        "sent_at": survey.sent_at,
+        "form": survey_form.definition() if state == "open" else None,
+    }
+
+
+def answer(db: Session, token: str, payload: dict[str, Any]) -> str:
+    """Guarda la respuesta. Devuelve el estado final ("answered" o "expired")."""
+    survey = _find(db, token, lock=True)
+    now = utcnow()
+    state = _state(survey, now)
+    if state != "open":
+        return state
+    clean = survey_form.validate(
+        payload.get("nps"),
+        payload.get("csat"),
+        payload.get("ces"),
+        payload.get("answers") or {},
+        payload.get("departments_good") or [],
+        payload.get("departments_bad") or [],
+        payload.get("comment"),
     )
-    db.add(message)
-    db.flush()
-    conversation.last_inbound_at = now
-    conversation.last_message_at = now
+    for key, value in clean.items():
+        setattr(survey, key, value)
     survey.status = SurveyStatus.ANSWERED
-    survey.score = score
     survey.answered_at = now
-    events.record(
-        db,
-        conversation,
-        EventType.INBOUND_MESSAGE,
-        data={"message_id": message.id, "survey_id": survey.id},
-    )
-    events.record(
-        db,
-        conversation,
-        EventType.SURVEY_ANSWERED,
-        data={"survey_id": survey.id, "kind": survey.kind.value, "score": score},
-    )
-    reply = send_message(db, conversation, THANKS, sender_type=SenderType.SYSTEM)
-    events.record(db, conversation, EventType.BOT_MESSAGE, data={"message_id": reply.id})
-    return True
-
-
-def _month_start_utc(now: datetime) -> datetime:
-    local = now.astimezone(ZoneInfo(get_settings().timezone))
-    return local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
-
-
-def run_monthly_nps(db: Session, now: datetime | None = None) -> int:
-    """Envía la NPS a una muestra aleatoria el día configurado. Idempotente dentro del mes."""
-    settings = get_settings()
-    now = now or utcnow()
-    if now.astimezone(ZoneInfo(settings.timezone)).day != settings.nps_day_of_month:
-        return 0
-    already = db.scalar(
-        select(Survey.id).where(
-            Survey.kind == SurveyKind.NPS, Survey.sent_at >= _month_start_utc(now)
-        )
-    )
-    if already:
-        return 0
-
-    other = aliased(Conversation)
-    recent_nps = exists().where(
-        Survey.contact_id == Contact.id,
-        Survey.kind == SurveyKind.NPS,
-        Survey.sent_at >= now - timedelta(days=settings.nps_cooldown_days),
-    )
-    active = exists().where(
-        other.contact_id == Contact.id, other.status != ConversationStatus.CLOSED
-    )
-    last_closed = (
-        select(func.max(Conversation.id))
-        .where(
-            Conversation.contact_id == Contact.id,
-            Conversation.status == ConversationStatus.CLOSED,
-            Conversation.closed_at >= now - timedelta(days=settings.nps_lookback_days),
-        )
-        .scalar_subquery()
-    )
-    rows = db.execute(
-        select(Contact.id, last_closed.label("conversation_id"))
-        .where(Contact.opt_in_at.is_not(None), ~recent_nps, ~active, last_closed.is_not(None))
-        .order_by(func.random())
-        .limit(settings.nps_sample_size)
-    ).all()
-
-    sent = 0
-    for _, conversation_id in rows:
-        conversation = db.get(Conversation, conversation_id)
-        if _send(db, conversation, SurveyKind.NPS, None).status == SurveyStatus.SENT:
-            sent += 1
+    survey.opened_at = survey.opened_at or now
+    scores = {"survey_id": survey.id, "nps": survey.nps, "csat": survey.csat, "ces": survey.ces}
+    if survey.case_id is not None:
+        case = db.get(Case, survey.case_id)
+        events.record_case(db, case, CaseEventType.SURVEY_ANSWERED, data=scores)
+    if survey.conversation_id is not None:
+        conversation = db.get(Conversation, survey.conversation_id)
+        events.record(db, conversation, EventType.SURVEY_ANSWERED, data={**scores, "kind": "link"})
     db.commit()
-    logger.info("nps_sent", extra={"event": "nps_sent", "count": sent})
-    return sent
+    logger.info("survey_answered", extra={"event": "survey_answered", "survey_id": survey.id})
+    return "answered"
+
+
+def expire_old(db: Session, now: datetime | None = None) -> int:
+    """Marca vencidas las encuestas sin responder cuyo enlace ya caducó (cron diario)."""
+    result = db.execute(
+        update(PatientSurvey)
+        .where(PatientSurvey.status == SurveyStatus.SENT)
+        .where(PatientSurvey.expires_at <= (now or utcnow()))
+        .values(status=SurveyStatus.EXPIRED)
+    )
+    db.commit()
+    return result.rowcount or 0

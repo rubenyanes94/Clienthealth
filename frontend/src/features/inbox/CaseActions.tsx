@@ -8,7 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 
 const SKIP_TEXT: Record<string, string> = {
   urgent: "No se enviará: no se pide calificación tras una urgencia.",
-  cooldown: "No se enviará: el paciente ya recibió una encuesta hace poco.",
+  cooldown: "No se enviará: el paciente ya recibió una encuesta en los últimos 7 días.",
 };
 
 export function TransferDialog({
@@ -90,7 +90,7 @@ export function CloseDialog({
   const toast = useToast();
   const [reasonId, setReasonId] = useState<number | "">("");
   const [sendSurvey, setSendSurvey] = useState(true);
-  const skip = conversation.csat_skip_reason ?? null;
+  const skip = conversation.survey_skip_reason ?? null;
   const reasons =
     catalog.data?.reasons.filter(
       (r) => r.area_id === null || r.area_id === conversation.area?.id,
@@ -150,7 +150,7 @@ export function CloseDialog({
           <span className="block text-xs text-ink-3">
             {skip
               ? (SKIP_TEXT[skip] ?? "No se enviará.")
-              : "Plantilla de WhatsApp: el paciente califica la atención del 1 al 5."}
+              : "Le llega por este chat un enlace a una encuesta de 1 minuto."}
           </span>
         </span>
       </label>

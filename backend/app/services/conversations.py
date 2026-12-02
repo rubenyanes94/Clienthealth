@@ -259,7 +259,7 @@ def close(
         data={"by": "agent", "reason_id": reason.id},
     )
     if send_survey:
-        surveys.maybe_send_csat(db, conversation, agent)
+        surveys.send_for_conversation(db, conversation, agent)
     db.commit()
     return conversation
 

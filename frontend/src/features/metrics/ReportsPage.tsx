@@ -10,6 +10,7 @@ import { Filters } from "./Filters";
 import { minutes, percent } from "./format";
 import { Card, Empty } from "./parts";
 import { CaseReports } from "./CaseReports";
+import { SatisfactionReports } from "./SatisfactionReports";
 import { SupervisorOnly, ViewSwitch } from "./PanelsPage";
 import { AgentTable, AreaTable } from "./tables";
 import { usePeriod, useView } from "./usePeriod";
@@ -54,11 +55,9 @@ export function ReportsPage() {
               </Button>
             </div>
           </PageHeader>
-          {view === "casos" ? (
-            <CaseReports query={period.query} />
-          ) : (
-            <WhatsAppReports query={period.query} />
-          )}
+          {view === "casos" && <CaseReports query={period.query} />}
+          {view === "whatsapp" && <WhatsAppReports query={period.query} />}
+          {view === "satisfaccion" && <SatisfactionReports query={period.query} />}
         </div>
       </div>
     </SupervisorOnly>

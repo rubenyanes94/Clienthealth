@@ -21,6 +21,8 @@ PUBLIC = {
     ("POST", "/api/auth/password-reset/confirm"),
     ("GET", "/api/webhooks/whatsapp"),  # verificación de Meta (token propio)
     ("POST", "/api/webhooks/whatsapp"),  # Meta (firma propia)
+    ("POST", "/api/public/surveys/open"),  # encuesta: el enlace personal es la credencial
+    ("POST", "/api/public/surveys/answer"),
     ("GET", "/api/cron/daily-rollup"),  # Vercel Cron (secreto propio)
     ("POST", "/api/cron/daily-rollup"),
 }

@@ -37,6 +37,7 @@ npm run lint && npx tsc -b --noEmit && npm test && npm run build
 - Un *caso* (`Case`, módulo de Casos) no es una *conversación* (chat de WhatsApp): ver §20 de la infraestructura.
 - Si cambias un flujo o un texto de la interfaz, actualiza [docs/MANUAL_USUARIO.md](docs/MANUAL_USUARIO.md).
 - Los KPI se definen en [docs/METRICAS.md](docs/METRICAS.md); si cambias una fórmula, cambia el doc y su prueba.
+- La encuesta de satisfacción está en [docs/ENCUESTA.md](docs/ENCUESTA.md); si cambias una pregunta, sube `survey_form.VERSION` y actualiza el doc. Su comentario es texto del paciente.
 - Fechas: `utcnow()` y `UTCDateTime`. Nunca `datetime.now()` sin zona.
 - Prohibido loguear o mandar a Gemini texto, nombres, teléfonos o cédulas de pacientes.
 - Serverless: nada de estado en memoria, colas propias ni `BackgroundTasks` para trabajo crítico.

@@ -13,7 +13,16 @@ from app.models.enums import (
     PatientEventType,
     Priority,
 )
-from app.schemas import ORM, AgentRef, AreaRef, CaseBrief, MessageOut, PatientRef, ReasonRef
+from app.schemas import (
+    ORM,
+    AgentRef,
+    AreaRef,
+    CaseBrief,
+    MessageOut,
+    PatientRef,
+    ReasonRef,
+    SurveyOut,
+)
 
 
 def normalize_national_id(value: str) -> str:
@@ -193,6 +202,8 @@ class CaseDetail(CaseSummary):
     notes: list[CaseNoteOut]
     tasks: list[CaseTaskOut]
     next_stages: list[CaseStage]
+    # Encuesta de satisfacción enviada al resolver (como máximo una por caso).
+    surveys: list[SurveyOut] = []
     # Si el agente no puede abrir la conversación vinculada, no se ofrece el enlace.
     can_view_conversation: bool = False
 

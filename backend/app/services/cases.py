@@ -23,7 +23,7 @@ from app.models.enums import (
     PatientEventType,
     Priority,
 )
-from app.services import conversations, events, notifications, patients
+from app.services import conversations, events, notifications, patients, surveys
 from app.services.conversations import ConflictError, ConversationError, NotFoundError
 
 # Pasos permitidos. Un caso resuelto puede volver a atención si el problema sigue, y uno cerrado
@@ -164,6 +164,9 @@ def change_stage(
         agent=agent,
         data={"from": previous.value, "to": stage.value},
     )
+    if stage == CaseStage.RESOLVED:
+        # La encuesta mide la atención completa: sale al resolver, una sola vez por caso.
+        surveys.send_for_case(db, case, agent)
     db.commit()
     return case
 

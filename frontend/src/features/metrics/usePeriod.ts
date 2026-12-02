@@ -64,12 +64,13 @@ export function usePeriod() {
   };
 }
 
-export type View = "casos" | "whatsapp";
+export type View = "casos" | "whatsapp" | "satisfaccion";
+const VIEWS: View[] = ["casos", "whatsapp", "satisfaccion"];
 
-/** Casos o WhatsApp: se miden distinto y por eso van separados. Queda en la URL. */
+/** Casos, WhatsApp o la encuesta: se miden distinto y por eso van separados. Queda en la URL. */
 export function useView() {
   const [search, setSearch] = useSearchParams();
-  const view: View = search.get("vista") === "whatsapp" ? "whatsapp" : "casos";
+  const view = VIEWS.find((v) => v === search.get("vista")) ?? "casos";
   const setView = (next: View) => {
     const params = new URLSearchParams(search);
     params.set("vista", next);

@@ -10,6 +10,7 @@ import type {
   InboxFilter,
   PatientIn,
   Priority,
+  SurveyAnswer,
   WpExport,
 } from "./types";
 
@@ -607,6 +608,45 @@ export function useMetrics(query: MetricsQuery) {
     csatDaily: useQuery({
       queryKey: ["metrics", "csat-daily", query],
       queryFn: () => unwrap(api.GET("/api/metrics/csat-daily", options)),
+      ...common,
+    }),
+  };
+}
+
+// --- Encuesta pública (sin sesión: el enlace personal es la credencial) ---------------------------
+
+export function usePublicSurvey(token: string) {
+  return useQuery({
+    queryKey: ["public-survey", token],
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: () => unwrap(api.POST("/api/public/surveys/open", { body: { token } })),
+  });
+}
+
+export function useAnswerSurvey() {
+  return useMutation({
+    mutationFn: (body: SurveyAnswer) => unwrap(api.POST("/api/public/surveys/answer", { body })),
+  });
+}
+
+/** Encuesta de satisfacción (NPS, CSAT, CES, preguntas y departamentos). Supervisores. */
+export function useSatisfaction(query: MetricsQuery & { channel?: "case" | "whatsapp" }) {
+  const options = { params: { query } };
+  const common = {
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    placeholderData: keepPreviousData,
+  };
+  return {
+    overview: useQuery({
+      queryKey: ["satisfaction", "overview", query],
+      queryFn: () => unwrap(api.GET("/api/metrics/satisfaction", options)),
+      ...common,
+    }),
+    comments: useQuery({
+      queryKey: ["satisfaction", "comments", query],
+      queryFn: () => unwrap(api.GET("/api/metrics/satisfaction/comments", options)),
       ...common,
     }),
   };

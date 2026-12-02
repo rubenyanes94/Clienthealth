@@ -40,8 +40,8 @@ class Settings(BaseSettings):
     whatsapp_force_dry_run: bool = False
     # Plantillas aprobadas en Meta (fuera de la ventana de 24 h solo se envían plantillas)
     whatsapp_template_language: str = "es"
-    whatsapp_csat_template: str = "encuesta_csat"
-    whatsapp_nps_template: str = "encuesta_nps"
+    # Encuesta: un parámetro en el cuerpo, el enlace (ver docs/ENCUESTA.md)
+    whatsapp_survey_template: str = "encuesta_enlace"
 
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
@@ -68,12 +68,10 @@ class Settings(BaseSettings):
     # Reglas de negocio (pendientes de confirmar con el centro, §16)
     reopen_window_hours: int = 48
     abandon_after_hours: int = 24
-    survey_cooldown_days: int = 30
-    survey_answer_window_hours: int = 72
-    nps_day_of_month: int = 1
-    nps_sample_size: int = 50
-    nps_lookback_days: int = 90
-    nps_cooldown_days: int = 90
+    # Encuesta por enlace: como máximo una por paciente cada N días; el enlace vence a las N horas.
+    survey_cooldown_days: int = 7
+    survey_answer_window_hours: int = 168
+    center_name: str = "Centro Médico de Caracas"  # firma de la encuesta y de su correo
     emergency_message: str = DEFAULT_EMERGENCY_MESSAGE
     bot_max_invalid_attempts: int = 3
 

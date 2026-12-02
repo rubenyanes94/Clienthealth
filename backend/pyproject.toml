@@ -16,6 +16,7 @@ dependencies = [
     "email-validator>=2.2",
     "google-genai>=1.0",
     "reportlab>=4.2,<6",  # informe PDF: pura biblioteca, sin dependencias del sistema
+    "segno>=1.6,<2",  # código QR de la encuesta en el correo: Python puro
 ]
 
 [project.optional-dependencies]
