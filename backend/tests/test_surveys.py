@@ -3,6 +3,7 @@
 import itertools
 from datetime import timedelta
 from email.message import EmailMessage
+from zoneinfo import ZoneInfo
 
 import pytest
 from sqlalchemy import func, select, update
@@ -14,6 +15,13 @@ from app.models.enums import CaseEventType, EventType, SurveyStatus
 from app.services import email, survey_form, surveys, whatsapp
 from tests.conftest import patient_says, reason_id
 from tests.test_patients_cases import new_case, new_patient, to_stage
+
+
+def local_today():
+    """El día en Caracas: los períodos de los indicadores son en hora local, no en UTC (de 20:00 a
+    24:00 de Caracas, UTC ya está en el día siguiente)."""
+    return utcnow().astimezone(ZoneInfo(get_settings().timezone)).date()
+
 
 GOOD_ANSWER = {
     "nps": 9,
@@ -288,7 +296,7 @@ def test_satisfaction_metrics_and_comments(anon, lab_agent, supervisor, db, toke
     anon.post("/api/public/surveys/answer", json={"token": tokens[0], **GOOD_ANSWER})
     close_chat(anon, db, lab_agent, wa_id="584148888888")  # enviada, sin responder
 
-    today = utcnow().date()
+    today = local_today()
     params = {"from": (today - timedelta(days=1)).isoformat(), "to": today.isoformat()}
     assert lab_agent.get("/api/metrics/satisfaction", params=params).status_code == 403
     out = supervisor.get("/api/metrics/satisfaction", params=params).json()
@@ -314,7 +322,7 @@ def test_satisfaction_metrics_and_comments(anon, lab_agent, supervisor, db, toke
 def test_chat_survey_feeds_the_whatsapp_csat(anon, lab_agent, supervisor, db, tokens):
     close_chat(anon, db, lab_agent)
     anon.post("/api/public/surveys/answer", json={"token": tokens[0], **GOOD_ANSWER})
-    today = utcnow().date().isoformat()
+    today = local_today().isoformat()
     overview = supervisor.get("/api/metrics/overview", params={"from": today, "to": today}).json()
     assert overview["csat"]["avg"] == 5 and overview["nps"]["score"] == 100.0
 
