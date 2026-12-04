@@ -51,6 +51,7 @@ for router in (
     directory.router,
     reports.router,
     surveys.staff,
+    surveys.in_person,
     metrics.router,
     surveys.public,
     admin.router,

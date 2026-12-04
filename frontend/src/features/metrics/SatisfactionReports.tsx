@@ -137,7 +137,7 @@ export function SatisfactionReports({ query }: { query: Query }) {
                 ["Fecha", "Evaluó", "Área", "NPS", "CSAT", "CES", "Comentario"],
                 (comments.data ?? []).map((c) => [
                   c.answered_at.slice(0, 10),
-                  c.channel === "case" ? "Caso" : "Chat",
+                  { case: "Caso", whatsapp: "Chat", in_person: "Tableta" }[c.channel],
                   c.area_name,
                   c.nps,
                   c.csat,

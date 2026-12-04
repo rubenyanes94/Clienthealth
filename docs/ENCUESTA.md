@@ -44,8 +44,10 @@ Pediatría, Maternidad, Seguros y facturación, y Hotelería (habitación, comid
 |---|---|---|
 | **Caso** | Al marcarlo como *Resuelto* (una vez por caso) | WhatsApp al teléfono de la ficha **y** correo con botón y código QR |
 | **Chat de WhatsApp** | Al cerrarlo (salvo urgencias o si el agente la desmarca) | En el mismo chat |
+| **En persona** | Cuando el empleado lo decide, al terminar la atención | En la **tableta del personal** (módulo Encuesta, «Encuesta de servicio»): el paciente responde ahí mismo y pulsa «Enviar» |
 
-- Como máximo **una encuesta por paciente cada 7 días**, para no cansarlo.
+- Como máximo **una encuesta por paciente cada 7 días**, para no cansarlo. En la tableta el empleado ve
+  un aviso si el paciente respondió hace poco; si responde ahí, no se le envía otra por enlace.
 - El enlace es personal, sirve una vez y vence a los **7 días**.
 
 ## Textos para aprobar

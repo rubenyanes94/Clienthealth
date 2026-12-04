@@ -7,6 +7,7 @@ export const PERMISSION_LABEL: Record<Permission, string> = {
   "cases.history": "Ver la historia de los casos, incluido el chat del que nacieron",
   "tasks.assign": "Asignar tareas a cualquier persona y completarlas",
   "patients.manage": "Registrar, buscar y editar pacientes",
+  "surveys.conduct": "Hacerle la encuesta de satisfacción al paciente en la tableta",
   "conversations.area": "Atender los chats de WhatsApp de su área",
   "conversations.all": "Ver todos los chats, incluidos los del bot",
   "simulator.use": "Simular mensajes de prueba (fuera de producción)",

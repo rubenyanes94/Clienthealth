@@ -12,6 +12,7 @@ import { PatientDetailPage } from "./features/patients/PatientDetailPage";
 import { PatientsPage } from "./features/patients/PatientsPage";
 import { RequirePermission } from "./features/auth/RequirePermission";
 import { DirectoryPage } from "./features/directory/DirectoryPage";
+import { InPersonSurveyPage } from "./features/survey/InPersonSurveyPage";
 import { SurveyPage } from "./features/survey/SurveyPage";
 import { UsersPage } from "./features/users/UsersPage";
 import { LazyPanelsPage, LazyReportsPage } from "./features/metrics/lazy";
@@ -45,6 +46,17 @@ export const router = createBrowserRouter([
       },
       { path: "pacientes", element: <PatientsPage /> },
       { path: "pacientes/:id", element: <PatientDetailPage /> },
+      {
+        path: "encuesta",
+        element: (
+          <RequirePermission
+            permission="surveys.conduct"
+            message="La encuesta en la tableta no está disponible para su cuenta."
+          >
+            <InPersonSurveyPage />
+          </RequirePermission>
+        ),
+      },
       {
         path: "directorio",
         element: (

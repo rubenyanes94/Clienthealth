@@ -11,9 +11,9 @@ from sqlalchemy import func, select, update
 from app.core.config import get_settings
 from app.db.base import utcnow
 from app.models import CaseEvent, Contact, Conversation, ConversationEvent, Message, PatientSurvey
-from app.models.enums import CaseEventType, EventType, SurveyStatus
+from app.models.enums import CaseEventType, EventType, SurveyChannel, SurveyStatus
 from app.services import email, survey_form, surveys, whatsapp
-from tests.conftest import patient_says, reason_id
+from tests.conftest import area_id, patient_says, reason_id
 from tests.test_patients_cases import new_case, new_patient, to_stage
 
 
@@ -339,3 +339,59 @@ def test_consent_endpoint(anon, db, lab_agent, general_agent):
     )
     revoked = lab_agent.put(f"/api/contacts/{contact_id}/consent", json={"opt_in": False})
     assert revoked.json()["opt_in_at"] is None
+
+
+# --- En persona: módulo Encuesta (tableta del personal) ------------------------------------------
+
+
+def answer_on_tablet(client, patient_id, **overrides):
+    body = {"patient_id": patient_id, **GOOD_ANSWER, **overrides}
+    return client.post("/api/surveys/in-person", json=body)
+
+
+def test_the_module_shows_the_same_survey(lab_agent):
+    out = lab_agent.get("/api/surveys/in-person/form").json()
+    form = survey_form.definition()
+    assert out["form"]["version"] == form["version"]
+    assert out["form"]["questions"] == form["questions"]
+    assert out["form"]["nps"]["text"] == form["nps"]["text"]
+    assert out["center_name"] == get_settings().center_name
+
+
+def test_answering_on_the_tablet_saves_it_at_once(lab_agent, db):
+    patient = new_patient(lab_agent)
+    check = lab_agent.get("/api/surveys/in-person/check", params={"patient_id": patient["id"]})
+    assert check.json() == {"last_answered_at": None}
+
+    response = answer_on_tablet(lab_agent, patient["id"])
+    assert response.status_code == 201, response.text
+    survey = db.get(PatientSurvey, response.json()["survey_id"])
+    assert survey.channel == SurveyChannel.IN_PERSON and survey.status == SurveyStatus.ANSWERED
+    assert (survey.nps, survey.csat, survey.ces) == (9, 5, 4)
+    assert survey.area_id == area_id(db, "laboratorio")  # el área de quien hizo la encuesta
+    assert survey.whatsapp_status == "skipped" and survey.email_status == "skipped"
+    check = lab_agent.get("/api/surveys/in-person/check", params={"patient_id": patient["id"]})
+    assert check.json()["last_answered_at"] is not None
+
+    # Ya respondió: al resolver un caso no se le envía otra por WhatsApp ni correo.
+    case = new_case(lab_agent, db, patient["id"])
+    to_stage(lab_agent, case["id"], "in_progress")
+    assert to_stage(lab_agent, case["id"], "resolved").json()["surveys"] == []
+
+
+def test_tablet_answers_are_validated(lab_agent):
+    patient = new_patient(lab_agent)
+    incomplete = answer_on_tablet(lab_agent, patient["id"], answers={"trato": "siempre"})
+    assert incomplete.status_code == 422
+    assert answer_on_tablet(lab_agent, 999_999).status_code == 404
+    missing = lab_agent.get("/api/surveys/in-person/check", params={"patient_id": 999_999})
+    assert missing.status_code == 404
+
+
+def test_tablet_surveys_appear_as_their_own_channel(lab_agent, supervisor):
+    patient = new_patient(lab_agent)
+    answer_on_tablet(lab_agent, patient["id"])
+    today = local_today().isoformat()
+    params = {"from": today, "to": today, "channel": "in_person"}
+    out = supervisor.get("/api/metrics/satisfaction", params=params).json()
+    assert out["answered"] == 1 and out["by_channel"][0]["channel"] == "in_person"

@@ -9,7 +9,15 @@ import { patientPhone } from "@/lib/format";
 import { EMPTY_PATIENT, type PatientErrors, type PatientForm, validatePatient } from "./form";
 import { PatientFields } from "./PatientFields";
 
-function PatientFormBody({ patient, onClose }: { patient?: Patient; onClose: () => void }) {
+function PatientFormBody({
+  patient,
+  onClose,
+  onSaved,
+}: {
+  patient?: Patient;
+  onClose: () => void;
+  onSaved?: (patient: Patient) => void;
+}) {
   const save = useSavePatient(patient?.id);
   const toast = useToast();
   const navigate = useNavigate();
@@ -34,7 +42,8 @@ function PatientFormBody({ patient, onClose }: { patient?: Patient; onClose: () 
       onSuccess: (saved) => {
         toast.ok(patient ? "Paciente actualizado" : "Paciente registrado");
         onClose();
-        if (!patient) navigate(`/pacientes/${saved.id}`);
+        if (onSaved) onSaved(saved);
+        else if (!patient) navigate(`/pacientes/${saved.id}`);
       },
     });
   };
@@ -59,14 +68,20 @@ function PatientFormBody({ patient, onClose }: { patient?: Patient; onClose: () 
   );
 }
 
+/**
+ * Registrar o editar un paciente. `onSaved`: quien abre el diálogo usa al paciente guardado (por
+ * ejemplo, la Encuesta lo elige); sin él, al registrar uno nuevo se abre su ficha.
+ */
 export function PatientDialog({
   open,
   onClose,
   patient,
+  onSaved,
 }: {
   open: boolean;
   onClose: () => void;
   patient?: Patient;
+  onSaved?: (patient: Patient) => void;
 }) {
   return (
     <Sheet
@@ -76,7 +91,7 @@ export function PatientDialog({
       title={patient ? "Editar paciente" : "Nuevo paciente"}
       description="Todos los campos son obligatorios."
     >
-      <PatientFormBody patient={patient} onClose={onClose} />
+      <PatientFormBody patient={patient} onClose={onClose} onSaved={onSaved} />
     </Sheet>
   );
 }

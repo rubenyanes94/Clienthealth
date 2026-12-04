@@ -154,3 +154,32 @@ class SurveyComment(BaseModel):
     comment: str
     case_id: int | None
     conversation_id: int | None
+
+
+# --- En persona (módulo Encuesta) ----------------------------------------------------------------
+
+
+class InPersonAnswerIn(BaseModel):
+    """La encuesta respondida en la tableta del empleado, para un paciente."""
+
+    patient_id: int
+    nps: int
+    csat: int
+    ces: int
+    answers: dict[str, str]
+    departments_good: list[str] = Field(default=[], max_length=20)
+    departments_bad: list[str] = Field(default=[], max_length=20)
+    comment: str | None = Field(default=None, max_length=2000)
+
+
+class InPersonAnswerOut(BaseModel):
+    survey_id: int
+
+
+class InPersonFormOut(BaseModel):
+    center_name: str
+    form: SurveyForm
+
+
+class InPersonCheckOut(BaseModel):
+    last_answered_at: datetime | None  # para avisar si respondió hace poco
