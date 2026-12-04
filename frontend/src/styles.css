@@ -67,8 +67,20 @@ h3 {
   @apply bg-ink text-white;
 }
 
-/* Barras de desplazamiento discretas. */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: var(--color-line-strong) transparent;
+/* Barras de desplazamiento discretas. En la capa base, para que una utilidad (como
+   `scrollbar-none`) pueda cambiarlas: fuera de capa, esta regla les ganaría siempre. */
+@layer base {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+}
+
+/* Se desplaza con el dedo o la rueda, sin mostrar la barra (Safari anterior a 18.2 usa la regla
+   -webkit). */
+@utility scrollbar-none {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
 }
