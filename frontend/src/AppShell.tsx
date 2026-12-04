@@ -55,7 +55,7 @@ export function AppShell() {
     <div className="flex h-dvh flex-col bg-canvas md:flex-row md:gap-3 md:p-3">
       <nav
         aria-label="Principal"
-        className="order-last m-2 mt-0 flex shrink-0 rounded-3xl bg-ink p-1.5 text-white shadow-pop md:order-first md:m-0 md:w-24 md:flex-col md:items-center md:overflow-y-auto md:rounded-[2rem] md:px-0 md:py-4 md:[scrollbar-width:none]"
+        className="order-last m-2 mt-0 flex shrink-0 rounded-3xl bg-ink p-1.5 text-white shadow-pop md:order-first md:m-0 md:w-24 md:flex-col md:items-center md:overflow-y-auto md:rounded-[2rem] md:px-0 md:py-4 md:scrollbar-none"
       >
         <div
           className="mb-4 hidden size-12 shrink-0 items-center justify-center rounded-full bg-white text-ink md:flex"
