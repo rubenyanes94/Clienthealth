@@ -96,6 +96,7 @@ def purge(db) -> None:
     case_ids = select(Case.id).where(Case.patient_id.in_(patient_ids))
     db.execute(delete(Notification).where(Notification.case_id.in_(case_ids)))
     db.execute(delete(PatientSurvey).where(PatientSurvey.case_id.in_(case_ids)))
+    db.execute(delete(PatientSurvey).where(PatientSurvey.patient_id.in_(patient_ids)))
     db.execute(delete(CaseTask).where(CaseTask.case_id.in_(case_ids)))
     db.execute(delete(CaseEvent).where(CaseEvent.case_id.in_(case_ids)))
     db.execute(delete(CaseNote).where(CaseNote.case_id.in_(case_ids)))
@@ -326,7 +327,8 @@ def _fake_answers(rng, survey, area_slug) -> None:
 
 def fake_survey(db, rng, now, channel, at, area_slug, chance, **fields) -> PatientSurvey:
     """Una encuesta enviada en `at`; con probabilidad `chance` el paciente la responde."""
-    window = timedelta(hours=get_settings().survey_answer_window_hours)
+    in_person = channel == SurveyChannel.IN_PERSON
+    window = timedelta(0 if in_person else get_settings().survey_answer_window_hours)
     survey = PatientSurvey(
         token_hash=hashlib.sha256(f"demo-{channel}-{fields}".encode()).hexdigest(),
         channel=channel,
@@ -334,12 +336,13 @@ def fake_survey(db, rng, now, channel, at, area_slug, chance, **fields) -> Patie
         form_version=survey_form.VERSION,
         sent_at=at,
         expires_at=at + window,
-        whatsapp_status="simulated",
+        whatsapp_status="skipped" if in_person else "simulated",
         email_status="simulated" if channel == SurveyChannel.CASE else "skipped",
         **fields,
     )
-    answer_at = at + timedelta(minutes=rng.randint(5, 600))
-    if rng.random() < chance and answer_at < now - timedelta(minutes=1):
+    # En la tableta se responde en el momento; por enlace, cuando el paciente puede.
+    answer_at = at if in_person else at + timedelta(minutes=rng.randint(5, 600))
+    if (in_person or rng.random() < chance) and answer_at < now - timedelta(minutes=1):
         survey.status, survey.answered_at = SurveyStatus.ANSWERED, answer_at
         survey.opened_at = answer_at - timedelta(minutes=1)
         _fake_answers(rng, survey, area_slug)
@@ -387,6 +390,31 @@ def generate_surveys(db, now) -> None:
                     created_at=conv.closed_at,
                 )
             )
+
+    # Encuestas hechas en la tableta del personal (módulo Encuesta): siempre respondidas.
+    tz = ZoneInfo(get_settings().timezone)
+    staff = list(db.scalars(select(Agent).where(Agent.email.endswith("@demo.local"))))
+    patients = list(db.scalars(select(Patient).where(Patient.email.endswith(DEMO_EMAIL_DOMAIN))))
+    for patient in rng.sample(patients, min(45, len(patients))):
+        day = now.astimezone(tz).date() - timedelta(days=rng.randint(0, 13))
+        at = datetime.combine(day, datetime.min.time(), tzinfo=tz) + timedelta(
+            hours=rng.randint(8, 17), minutes=rng.randint(0, 59)
+        )
+        if at > now - timedelta(minutes=5) or not staff:
+            continue
+        employee = rng.choice(staff)
+        fake_survey(
+            db,
+            rng,
+            now,
+            SurveyChannel.IN_PERSON,
+            at,
+            slugs.get(employee.area_id),
+            1.0,
+            area_id=employee.area_id,
+            agent_id=employee.id,
+            patient_id=patient.id,
+        )
 
     db.commit()
     total = db.scalar(select(func.count()).select_from(PatientSurvey))

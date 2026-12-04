@@ -6,6 +6,7 @@ import {
   HeartPulse,
   LogOut,
   MapPin,
+  SmilePlus,
   MessagesSquare,
   UserCog,
   Users,
@@ -29,6 +30,7 @@ const NAV: { to: string; label: string; icon: LucideIcon; permission: Permission
     permission: "conversations.area",
   },
   { to: "/pacientes", label: "Pacientes", icon: Users, permission: "patients.manage" },
+  { to: "/encuesta", label: "Encuesta", icon: SmilePlus, permission: "surveys.conduct" },
   { to: "/directorio", label: "Directorio", icon: MapPin, permission: "directory.view" },
   { to: "/paneles", label: "Paneles", icon: BarChart3, permission: "metrics.view" },
   { to: "/informes", label: "Informes", icon: FileText, permission: "metrics.view" },
@@ -159,7 +161,9 @@ export function AppShell() {
           </button>
         </div>
       </nav>
-      <main className="min-h-0 min-w-0 flex-1">
+      {/* `relative overflow-hidden`: nada de una pantalla puede estirar la página más allá del alto
+          de la ventana (cada pantalla se desplaza por dentro). */}
+      <main className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
         <Outlet />
       </main>
       <AccountDialog open={account} onClose={() => setAccount(false)} />

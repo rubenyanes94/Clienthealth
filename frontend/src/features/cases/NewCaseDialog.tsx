@@ -1,8 +1,8 @@
 import clsx from "clsx";
-import { Search, UserPlus, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { useCatalog, useCreateCase, useMe, usePatientSearch, useSavePatient } from "@/api/hooks";
+import { useCatalog, useCreateCase, useMe, useSavePatient } from "@/api/hooks";
 import type { ConversationDetail, PatientRef, Priority } from "@/api/types";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
@@ -11,7 +11,6 @@ import { Segmented } from "@/components/ui/Segmented";
 import { fieldClass, Sheet } from "@/components/ui/Sheet";
 import { useToast } from "@/components/ui/Toast";
 import { patientPhone } from "@/lib/format";
-import { useDebounced } from "@/lib/useDebounced";
 import {
   EMPTY_PATIENT,
   type PatientErrors,
@@ -20,6 +19,7 @@ import {
   validatePatient,
 } from "../patients/form";
 import { PatientFields } from "../patients/PatientFields";
+import { PatientSearch } from "../patients/PatientSearch";
 
 const PRIORITIES: { value: Priority; label: string }[] = [
   { value: "normal", label: "Normal" },
@@ -58,7 +58,6 @@ function NewCaseForm({
       : EMPTY_PATIENT,
   );
   const [patientErrors, setPatientErrors] = useState<PatientErrors>({});
-  const results = usePatientSearch(useDebounced(q));
 
   const [subject, setSubject] = useState("");
   const [description, setDescription] = useState("");
@@ -140,60 +139,14 @@ function NewCaseForm({
             </Button>
           </>
         ) : (
-          <>
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute top-1/2 left-4 size-5 -translate-y-1/2 text-ink-3"
-                aria-hidden
-              />
-              <label className="sr-only" htmlFor="case-patient-search">
-                Buscar paciente
-              </label>
-              <input
-                id="case-patient-search"
-                type="search"
-                autoComplete="off"
-                placeholder="Nombre, cédula o teléfono…"
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                className={`${fieldClass} bg-surface pl-12`}
-              />
-            </div>
-            <ul className="mt-2 max-h-52 space-y-1 overflow-y-auto">
-              {results.data?.items.slice(0, 20).map((p) => (
-                <li key={p.id}>
-                  <button
-                    type="button"
-                    onClick={() => setPatient(p)}
-                    className="flex w-full items-center gap-3 rounded-2xl p-2.5 text-left transition hover:bg-surface active:bg-surface-3"
-                  >
-                    <Avatar name={`${p.first_name} ${p.last_name}`} size="sm" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-semibold">
-                        {p.first_name} {p.last_name}
-                      </span>
-                      <span className="block truncate text-xs text-ink-3">
-                        {p.national_id} · {patientPhone(p.phone)}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            {results.data?.items.length === 0 && (
-              <p className="py-3 text-center text-sm text-ink-3">
-                {q ? "Ningún paciente coincide." : "Aún no hay pacientes registrados."}
-              </p>
-            )}
-            <Button className="mt-2 w-full" onClick={() => setRegistering(true)}>
-              <UserPlus className="size-4" aria-hidden /> Registrar paciente nuevo
-            </Button>
-            {errors.patient && (
-              <p role="alert" className="mt-2 text-sm text-danger">
-                {errors.patient}
-              </p>
-            )}
-          </>
+          <PatientSearch
+            id="case-patient-search"
+            q={q}
+            onQuery={setQ}
+            onPick={setPatient}
+            onRegister={() => setRegistering(true)}
+            error={errors.patient}
+          />
         )}
       </section>
 

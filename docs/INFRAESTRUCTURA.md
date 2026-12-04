@@ -186,6 +186,7 @@ transacción. Sin evento, la acción no cuenta en los indicadores.
 | `PUT /contacts/{id}/consent` | Registrar o retirar el consentimiento para mensajes proactivos |
 | `POST /public/surveys/open` · `/public/surveys/answer` | **Sin sesión**: la página `/encuesta/<código>` abre y responde la encuesta. El código va en el cuerpo |
 | `GET /metrics/satisfaction?from=&to=&area_id=&channel=` · `/comments` | Encuesta: NPS, CSAT, CES, preguntas, departamentos y comentarios (supervisor) |
+| `GET /surveys/in-person/form` · `/check?patient_id=` · `POST /surveys/in-person` | Módulo Encuesta: la encuesta a mostrar, aviso si el paciente respondió hace poco y guardar la respuesta de la tableta |
 | `GET /metrics/overview?from=&to=&area_id=` · `/by-hour` · `/by-agent` · `/by-area` · `/reasons` · `/csat-daily` | Paneles (supervisor). Definiciones en `docs/METRICAS.md` |
 | `GET /reports/indicators.pdf?from=&to=&area_id=` | Informe en PDF: indicadores, comparación con el período anterior, conclusiones y gráficas (supervisor) |
 | `GET /metrics/cases/overview?from=&to=&area_id=` · `/by-area` · `/by-agent` · `/reasons` | Indicadores del módulo de Casos (supervisor) |
@@ -674,4 +675,9 @@ Diferencias con la versión original de este documento y su motivo:
 7. **Indicadores**: `services/satisfaction.py` (`/metrics/satisfaction`), el panel y las tablas de
    *Satisfacción*, y el informe PDF. El CSAT y el NPS del panel de WhatsApp salen de las encuestas de
    los chats. Fórmulas en `docs/METRICAS.md`.
-
+8. **Módulo Encuesta (en persona)**: el empleado elige o registra al paciente y este responde la
+   «Encuesta de servicio» en la misma pantalla. `POST /surveys/in-person` (permiso `surveys.conduct`,
+   todos los roles) recibe el paciente y las respuestas y guarda la encuesta ya respondida, con
+   canal `in_person`, el empleado como `agent_id` y su área (o la área por defecto). No hay enlace ni
+   código que circule. No aplica el enfriamiento (lo decide el empleado, con el aviso de
+   `/check`), pero la respuesta sí cuenta para no enviar otra por enlace en 7 días.

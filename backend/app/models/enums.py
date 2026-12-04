@@ -62,6 +62,7 @@ class SurveyChannel(StrEnum):
 
     CASE = "case"  # caso resuelto: enlace por WhatsApp y por correo (con QR)
     WHATSAPP = "whatsapp"  # chat cerrado: enlace en el mismo chat
+    IN_PERSON = "in_person"  # módulo Encuesta: el paciente responde en la tableta del personal
 
 
 class EventType(StrEnum):

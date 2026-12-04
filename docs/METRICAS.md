@@ -106,7 +106,8 @@ Pregunta de recomendación (0–10) de las encuestas respondidas en el período.
 Una sola encuesta por enlace (`patient_surveys`, preguntas en `backend/app/services/survey_form.py`,
 texto completo en [ENCUESTA.md](ENCUESTA.md)). Sale al **resolver un caso** (WhatsApp y correo con
 QR) y al **cerrar un chat** (en el chat), como máximo una por paciente cada `SURVEY_COOLDOWN_DAYS`
-(7). Se calcula en `backend/app/services/satisfaction.py` (`GET /metrics/satisfaction`), con
+(7), o el paciente la responde **en la tableta** del personal (módulo Encuesta, canal `in_person`).
+Una respuesta en la tableta cuenta para ese límite. Se calcula en `backend/app/services/satisfaction.py` (`GET /metrics/satisfaction`), con
 pruebas en `backend/tests/test_surveys.py`.
 
 - **Qué encuestas cuentan**: las respondidas en el período (fecha de respuesta) y las enviadas en el
@@ -119,7 +120,9 @@ pruebas en `backend/tests/test_surveys.py`.
   respuestas y `% «Siempre» (o «Sí») / respuestas` de esa pregunta.
 - **Departamentos**: cada paciente puede marcar varios como de buena y de mala atención (no el mismo
   en ambas). Por departamento: menciones buenas, malas y `% positivo = buenas / (buenas + malas)`.
-- **Desgloses**: por canal (caso o chat), por área (el área del caso o del chat evaluado) y por día.
+- **Desgloses**: por canal (caso, chat o tableta), por área (el área del caso, del chat o, en la
+  tableta, la del empleado que hizo la encuesta) y por día. En la tableta la encuesta se guarda al
+  enviarla, así que siempre cuenta como respondida.
 - **Comentarios**: texto del paciente. Solo lo ven supervisores y administradores; nunca va a los
   registros, a los eventos ni a Gemini.
 

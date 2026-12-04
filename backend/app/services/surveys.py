@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.db.base import utcnow
-from app.models import Agent, Case, Conversation, Patient, PatientSurvey
+from app.models import Agent, Area, Case, Conversation, Patient, PatientSurvey
 from app.models.enums import (
     CaseEventType,
     EventType,
@@ -53,6 +53,7 @@ class SurveyNotFound(LookupError):
 @dataclass(frozen=True)
 class Issued:
     survey: PatientSurvey
+    token: str
     link: str
 
 
@@ -82,7 +83,7 @@ def _delivery(status: MessageStatus) -> str:
 
 
 def _recent(db: Session, patient_id: int | None, contact_id: int | None) -> bool:
-    """¿Ya recibió una encuesta en los últimos días? Cuenta igual por caso o por chat."""
+    """¿Ya recibió una encuesta en los últimos días? Cuenta igual por caso, chat o tableta."""
     who = []
     if patient_id is not None:
         who.append(PatientSurvey.patient_id == patient_id)
@@ -128,7 +129,7 @@ def _issue(db: Session, channel: SurveyChannel, **fields: Any) -> Issued:
     )
     db.add(survey)
     db.flush()
-    return Issued(survey, link_for(token))
+    return Issued(survey, token, link_for(token))
 
 
 def send_for_conversation(
@@ -246,6 +247,76 @@ def send_for_case(db: Session, case: Case, agent: Agent | None) -> PatientSurvey
         "survey_sent",
         extra={"event": "survey_sent", "survey_id": survey.id, "case_id": case.id},
     )
+    return survey
+
+
+# --- En persona: módulo Encuesta (tableta del personal) -----------------------------------------
+
+
+class InvalidRequest(ValueError):
+    pass
+
+
+def last_answered_at(db: Session, patient: Patient) -> datetime | None:
+    """La última vez que el paciente respondió una encuesta (por cualquier vía)."""
+    who = [PatientSurvey.patient_id == patient.id]
+    if patient.contact_id is not None:
+        who.append(PatientSurvey.contact_id == patient.contact_id)
+    return db.scalar(
+        select(func.max(PatientSurvey.answered_at)).where(
+            or_(*who), PatientSurvey.status == SurveyStatus.ANSWERED
+        )
+    )
+
+
+def _agent_area(db: Session, agent: Agent) -> int | None:
+    """El área del empleado que hizo la encuesta; si no tiene, la área por defecto del centro."""
+    if agent.area_id is not None:
+        return agent.area_id
+    return db.scalar(select(Area.id).where(Area.is_default, Area.is_active).limit(1))
+
+
+def answer_in_person(
+    db: Session, agent: Agent, patient_id: int, payload: dict[str, Any]
+) -> PatientSurvey:
+    """El paciente respondió en la tableta del empleado: se guarda en un solo paso, ya respondida.
+
+    No aplica el límite de una cada 7 días (lo decide el empleado, con el aviso de la pantalla),
+    pero esta respuesta sí cuenta para no enviarle otra por WhatsApp o correo.
+    """
+    patient = db.get(Patient, patient_id)
+    if patient is None:
+        raise InvalidRequest("Paciente no encontrado")
+    clean = survey_form.validate(
+        payload.get("nps"),
+        payload.get("csat"),
+        payload.get("ces"),
+        payload.get("answers") or {},
+        payload.get("departments_good") or [],
+        payload.get("departments_bad") or [],
+        payload.get("comment"),
+    )
+    now = utcnow()
+    survey = PatientSurvey(
+        token_hash=_hash(new_token()),  # sin enlace: nadie conoce el código
+        channel=SurveyChannel.IN_PERSON,
+        status=SurveyStatus.ANSWERED,
+        form_version=survey_form.VERSION,
+        patient_id=patient.id,
+        contact_id=patient.contact_id,
+        area_id=_agent_area(db, agent),
+        agent_id=agent.id,
+        whatsapp_status="skipped",
+        email_status="skipped",
+        sent_at=now,
+        expires_at=now,
+        opened_at=now,
+        answered_at=now,
+        **clean,
+    )
+    db.add(survey)
+    db.commit()
+    logger.info("survey_in_person", extra={"event": "survey_in_person", "survey_id": survey.id})
     return survey
 
 

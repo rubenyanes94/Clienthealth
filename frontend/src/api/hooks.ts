@@ -631,7 +631,9 @@ export function useAnswerSurvey() {
 }
 
 /** Encuesta de satisfacción (NPS, CSAT, CES, preguntas y departamentos). Supervisores. */
-export function useSatisfaction(query: MetricsQuery & { channel?: "case" | "whatsapp" }) {
+export function useSatisfaction(
+  query: MetricsQuery & { channel?: "case" | "whatsapp" | "in_person" },
+) {
   const options = { params: { query } };
   const common = {
     refetchInterval: 60_000,
@@ -650,4 +652,34 @@ export function useSatisfaction(query: MetricsQuery & { channel?: "case" | "what
       ...common,
     }),
   };
+}
+
+// --- Módulo Encuesta: el paciente responde en la tableta del personal -----------------------------
+
+export function useLastSurvey(patientId: number | null) {
+  return useQuery({
+    queryKey: ["last-survey", patientId],
+    enabled: patientId !== null,
+    queryFn: () =>
+      unwrap(
+        api.GET("/api/surveys/in-person/check", { params: { query: { patient_id: patientId! } } }),
+      ),
+  });
+}
+
+export function useInPersonSurveyForm() {
+  return useQuery({
+    queryKey: ["in-person-survey-form"],
+    staleTime: 10 * 60_000,
+    queryFn: () => unwrap(api.GET("/api/surveys/in-person/form")),
+  });
+}
+
+export function useAnswerInPersonSurvey() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (body: Omit<SurveyAnswer, "token"> & { patient_id: number }) =>
+      unwrap(api.POST("/api/surveys/in-person", { body })),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["last-survey"] }),
+  });
 }

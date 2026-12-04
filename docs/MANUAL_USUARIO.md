@@ -16,6 +16,7 @@ el personal de las áreas que la usa a diario, sobre todo en tableta.
 5. [Pacientes](#5-pacientes)
 6. [Conversaciones (WhatsApp)](#6-conversaciones-whatsapp)
    - [Directorio de consultorios](#6b-directorio-de-consultorios)
+   - [Encuesta en la tableta](#6c-encuesta-en-la-tableta)
 7. [Notificaciones](#7-notificaciones)
 8. [Paneles](#8-paneles)
 9. [Informes](#9-informes)
@@ -78,6 +79,7 @@ Hay tres roles. Los **empleados** (rol *Agente*) trabajan los casos de todas las
 | Ver la historia de los casos, incluido el chat del que nacieron | ✓ | ✓ | ✓ |
 | Asignar tareas a cualquier persona, completarlas y cancelarlas | ✓ | ✓ | ✓ |
 | Registrar, buscar y editar pacientes | ✓ | ✓ | ✓ |
+| Hacerle la encuesta al paciente en la tableta (**Encuesta**) | ✓ | ✓ | ✓ |
 | Atender los chats de WhatsApp de su área | ✓ | ✓ | ✓ |
 | Ver todos los chats, incluidos los del bot | | ✓ | ✓ |
 | Ver **Paneles** e **Informes** | | ✓ | ✓ |
@@ -97,6 +99,7 @@ Está a la izquierda (en el teléfono, abajo). Cada sección es un icono con su 
 | **Casos** | Gestionar requerimientos entre áreas y ver la sala | Todos |
 | **Conversaciones** | Atender los chats de WhatsApp | Todos |
 | **Pacientes** | Registrar y buscar pacientes | Todos |
+| **Encuesta** | Que el paciente responda la encuesta en la tableta, al terminar su atención | Todos |
 | **Directorio** | Encontrar dónde queda el consultorio de cada médico | Todos |
 | **Paneles** | Ver indicadores | Supervisor y administrador |
 | **Informes** | Descargar tablas en CSV | Supervisor y administrador |
@@ -492,6 +495,34 @@ repetirla: probablemente se cortó.
 
 ---
 
+## 6c. Encuesta en la tableta
+
+Sirve para que el paciente responda la encuesta de satisfacción **ahí mismo**, donde lo atendieron,
+en la tableta del personal. Así responden muchos más pacientes que por un enlace.
+
+### Hacerle la encuesta a un paciente
+
+1. En el menú, pulse **Encuesta**.
+2. **¿A quién atendió?** Busque al paciente por nombre, cédula o teléfono y tóquelo.
+   Si no está registrado, pulse **Registrar paciente nuevo**: se abre una ventana con nombre,
+   apellido, cédula, teléfono y correo (todos obligatorios). Pulse **Guardar** y el paciente queda
+   elegido, sin salir de la encuesta.
+3. **Encuesta de servicio:** entréguele la tableta al paciente. Es la misma encuesta que llega por
+   enlace: responde las preguntas (1 minuto) y pulsa **Enviar**.
+4. Listo: la respuesta queda registrada al instante y la pantalla se limpia para el próximo paciente.
+
+Qué debe saber:
+
+- Si pulsa **Enviar** sin haber elegido al paciente, la pantalla sube al paso 1 y se lo pide. Las
+  respuestas no se pierden.
+- Si el paciente **ya respondió una encuesta en los últimos 7 días**, aparece un aviso amarillo.
+  Hágale otra solo si es por una atención distinta.
+- La encuesta queda a nombre de usted y con **su área**.
+- Cuando el paciente responde en la tableta, **no** se le envía otra por WhatsApp ni por correo en
+  los 7 días siguientes, aunque se resuelva su caso.
+
+---
+
 ## 7. Notificaciones
 
 Avisan cuando alguien le **asigna una tarea** o un **caso**.
@@ -572,8 +603,8 @@ También hay gráficos de mensajes por hora y CSAT por día, y tablas por área 
 
 ### 8.4 Panel de Satisfacción
 
-Muestra lo que respondieron los pacientes en la encuesta, tanto de casos resueltos como de chats.
-Con **Todo**, **Casos** o **Chats** se elige qué atención mirar.
+Muestra lo que respondieron los pacientes en la encuesta: por enlace (casos resueltos y chats) y en
+la tableta (módulo **Encuesta**). Con **Todo**, **Casos**, **Chats** o **Tableta** se elige cuáles mirar.
 
 | Indicador | Qué mide |
 |---|---|
@@ -717,7 +748,7 @@ La columna **Última actividad** muestra cuándo estuvo conectada cada persona.
 | **Copiloto** | La ayuda de redacción con inteligencia artificial (Sugerir, Mejorar, Resumir) |
 | **CES** | Facilidad: qué tan fácil le resultó al paciente resolver lo que necesitaba (1 a 5) |
 | **CSAT** | Satisfacción general del paciente con la atención (1 a 5) |
-| **Encuesta** | La que recibe el paciente al resolver su caso o al cerrar su chat. Mide NPS, CSAT y CES |
+| **Encuesta** | La que recibe el paciente al resolver su caso o al cerrar su chat, o que responde en la tableta. Mide NPS, CSAT y CES |
 | **Fuera de meta** | Caso por atender que lleva más tiempo esperando que la meta |
 | **Meta** | Tiempo máximo esperado hasta empezar a atender (15 minutos para casos) |
 | **Minutos hábiles** | Minutos dentro del horario de atención, sin feriados |

@@ -15,6 +15,7 @@ class Permission(StrEnum):
     CASES_HISTORY = "cases.history"  # actividad, notas, tareas y el chat del que nació el caso
     TASKS_ASSIGN = "tasks.assign"  # asignar tareas a cualquier persona, completarlas y cancelarlas
     PATIENTS_MANAGE = "patients.manage"  # registrar, buscar y editar pacientes
+    SURVEYS_CONDUCT = "surveys.conduct"  # módulo Encuesta: el paciente responde en la tableta
     # Conversaciones de WhatsApp.
     CONVERSATIONS_AREA = "conversations.area"  # la cola de su área y sus propios chats
     CONVERSATIONS_ALL = "conversations.all"  # todos los chats, incluidos los del bot
@@ -34,6 +35,7 @@ EMPLOYEE = frozenset(
         Permission.CASES_HISTORY,
         Permission.TASKS_ASSIGN,
         Permission.PATIENTS_MANAGE,
+        Permission.SURVEYS_CONDUCT,
         Permission.CONVERSATIONS_AREA,
         Permission.DIRECTORY_VIEW,
     }

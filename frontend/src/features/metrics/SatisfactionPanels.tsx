@@ -10,14 +10,19 @@ import { decimal, fraction, percent } from "./format";
 import { Card, Empty, StatTile } from "./parts";
 
 type Query = { from: string; to: string; area_id?: number };
-type Channel = "all" | "case" | "whatsapp";
+type Channel = "all" | "case" | "whatsapp" | "in_person";
 
 const CHANNELS: { value: Channel; label: string }[] = [
   { value: "all", label: "Todo" },
   { value: "case", label: "Casos" },
   { value: "whatsapp", label: "Chats" },
+  { value: "in_person", label: "Tableta" },
 ];
-const CHANNEL_LABEL = { case: "Caso", whatsapp: "Chat de WhatsApp" } as const;
+const CHANNEL_LABEL = {
+  case: "Caso (enlace)",
+  whatsapp: "Chat de WhatsApp",
+  in_person: "En la tableta",
+} as const;
 
 /** Barra apilada de detractores, pasivos y promotores, con su leyenda. */
 function NpsBar({ nps }: { nps: Satisfaction["nps"] }) {
@@ -196,7 +201,7 @@ function ChannelTable({ rows }: { rows: Satisfaction["by_channel"] }) {
   );
 }
 
-function Comments({ query }: { query: Query & { channel?: "case" | "whatsapp" } }) {
+function Comments({ query }: { query: Query & { channel?: Exclude<Channel, "all"> } }) {
   const { comments } = useSatisfaction(query);
   const rows = comments.data ?? [];
   if (rows.length === 0) return <Empty>Sin comentarios en este período.</Empty>;
@@ -248,7 +253,8 @@ export function SatisfactionPanels({ query }: { query: Query }) {
           onChange={setChannel}
         />
         <p className="text-sm text-ink-3">
-          La encuesta llega al resolver un caso y al cerrar un chat (máx. una cada 7 días).
+          La encuesta llega al resolver un caso o cerrar un chat (máx. una cada 7 días), o se hace
+          en la tableta.
         </p>
       </div>
 

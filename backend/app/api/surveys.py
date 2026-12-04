@@ -8,11 +8,16 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import require_permission
 from app.api.metrics import _check_range
+from app.core.config import get_settings
 from app.core.permissions import Permission
 from app.db.session import get_db
-from app.models import Area
+from app.models import Agent, Area, Patient
 from app.models.enums import SurveyChannel
 from app.schemas.surveys import (
+    InPersonAnswerIn,
+    InPersonAnswerOut,
+    InPersonCheckOut,
+    InPersonFormOut,
     PublicSurveyOut,
     SatisfactionOut,
     SurveyAnswerIn,
@@ -20,11 +25,15 @@ from app.schemas.surveys import (
     SurveyComment,
     SurveyTokenIn,
 )
-from app.services import satisfaction, surveys
+from app.services import satisfaction, survey_form, surveys
 from app.services.survey_form import InvalidAnswer
 
 # Sin sesión: el código personal del enlace es la credencial (solo sirve para esa encuesta).
 public = APIRouter(prefix="/public/surveys", tags=["surveys"])
+in_person = APIRouter(
+    prefix="/surveys/in-person",
+    tags=["surveys"],
+)
 staff = APIRouter(
     prefix="/metrics/satisfaction",
     tags=["metrics"],
@@ -91,3 +100,40 @@ def comments(data: tuple = Depends(_rows), db: Session = Depends(get_db)) -> lis
         )
         for r in satisfaction.comments(rows)
     ]
+
+
+# --- En persona: el empleado entrega la tableta al paciente ---------------------------------------
+
+
+@in_person.get("/check", response_model=InPersonCheckOut)
+def check(
+    patient_id: int,
+    _: Agent = Depends(require_permission(Permission.SURVEYS_CONDUCT)),
+    db: Session = Depends(get_db),
+) -> InPersonCheckOut:
+    patient = db.get(Patient, patient_id)
+    if patient is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Paciente no encontrado")
+    return InPersonCheckOut(last_answered_at=surveys.last_answered_at(db, patient))
+
+
+@in_person.get("/form", response_model=InPersonFormOut)
+def in_person_form(_: Agent = Depends(require_permission(Permission.SURVEYS_CONDUCT))) -> dict:
+    return {"center_name": get_settings().center_name, "form": survey_form.definition()}
+
+
+@in_person.post("", response_model=InPersonAnswerOut, status_code=status.HTTP_201_CREATED)
+def answer_in_person(
+    body: InPersonAnswerIn,
+    agent: Agent = Depends(require_permission(Permission.SURVEYS_CONDUCT)),
+    db: Session = Depends(get_db),
+) -> InPersonAnswerOut:
+    try:
+        survey = surveys.answer_in_person(
+            db, agent, body.patient_id, body.model_dump(exclude={"patient_id"})
+        )
+    except surveys.InvalidRequest as exc:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, str(exc)) from exc
+    except InvalidAnswer as exc:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc)) from exc
+    return InPersonAnswerOut(survey_id=survey.id)

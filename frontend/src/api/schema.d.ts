@@ -891,6 +891,57 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/surveys/in-person/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Check */
+    get: operations["check_api_surveys_in_person_check_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/surveys/in-person/form": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** In Person Form */
+    get: operations["in_person_form_api_surveys_in_person_form_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/surveys/in-person": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Answer In Person */
+    post: operations["answer_in_person_api_surveys_in_person_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/metrics/overview": {
     parameters: {
       query?: never;
@@ -2439,6 +2490,52 @@ export interface components {
       /** Skipped Posts */
       skipped_posts: number;
     };
+    /**
+     * InPersonAnswerIn
+     * @description La encuesta respondida en la tableta del empleado, para un paciente.
+     */
+    InPersonAnswerIn: {
+      /** Patient Id */
+      patient_id: number;
+      /** Nps */
+      nps: number;
+      /** Csat */
+      csat: number;
+      /** Ces */
+      ces: number;
+      /** Answers */
+      answers: {
+        [key: string]: string;
+      };
+      /**
+       * Departments Good
+       * @default []
+       */
+      departments_good: string[];
+      /**
+       * Departments Bad
+       * @default []
+       */
+      departments_bad: string[];
+      /** Comment */
+      comment?: string | null;
+    };
+    /** InPersonAnswerOut */
+    InPersonAnswerOut: {
+      /** Survey Id */
+      survey_id: number;
+    };
+    /** InPersonCheckOut */
+    InPersonCheckOut: {
+      /** Last Answered At */
+      last_answered_at: string | null;
+    };
+    /** InPersonFormOut */
+    InPersonFormOut: {
+      /** Center Name */
+      center_name: string;
+      form: components["schemas"]["SurveyForm"];
+    };
     /** InboxChanges */
     InboxChanges: {
       /**
@@ -2834,6 +2931,7 @@ export interface components {
       | "cases.history"
       | "tasks.assign"
       | "patients.manage"
+      | "surveys.conduct"
       | "conversations.area"
       | "conversations.all"
       | "simulator.use"
@@ -3132,7 +3230,7 @@ export interface components {
      * @description Qué atención se evalúa (no por dónde llegó el enlace).
      * @enum {string}
      */
-    SurveyChannel: "case" | "whatsapp";
+    SurveyChannel: "case" | "whatsapp" | "in_person";
     /**
      * SurveyComment
      * @description Comentario de un paciente: solo para supervisores, nunca se loguea ni va a Gemini.
@@ -4880,6 +4978,90 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["SurveyComment"][];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  check_api_surveys_in_person_check_get: {
+    parameters: {
+      query: {
+        patient_id: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InPersonCheckOut"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  in_person_form_api_surveys_in_person_form_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InPersonFormOut"];
+        };
+      };
+    };
+  };
+  answer_in_person_api_surveys_in_person_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["InPersonAnswerIn"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["InPersonAnswerOut"];
         };
       };
       /** @description Validation Error */
